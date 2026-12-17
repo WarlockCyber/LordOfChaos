@@ -99,6 +99,9 @@ function validateState(raw: unknown): { ok: true; state: GameState } | { ok: fal
     if (missionRaw.alert !== undefined && !isFiniteNumber(missionRaw.alert)) {
       return { ok: false, error: 'Повреждённый уровень тревоги.' };
     }
+    if (missionRaw.bonusTurnsLeft !== undefined && !isFiniteNumber(missionRaw.bonusTurnsLeft)) {
+      return { ok: false, error: 'Повреждённый счётчик дополнительной цели.' };
+    }
   } else if (isMissionId) {
     // Mission scenario without mission state cannot be evaluated.
     return { ok: false, error: 'В сохранении миссии нет данных миссии.' };

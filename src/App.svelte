@@ -26,7 +26,7 @@
     subdue,
     isStunned,
   } from './core/state';
-  import { MISSIONS, getMission } from './core/missions';
+  import { MISSIONS, getMission, getBriefing } from './core/missions';
   import {
     FRAGMENT_LABELS,
     STORY_ENDINGS,
@@ -109,7 +109,7 @@
     type SavePayload,
   } from './core/save';
 
-  let screen = $state<'menu' | 'game' | 'editor'>('menu');
+  let screen = $state<'menu' | 'game' | 'editor' | 'briefing'>('menu');
   let game = $state<GameState | null>(null);
   let scenarioId = $state(SCENARIOS[0].id);
   let playersCount = $state(1);
@@ -136,6 +136,7 @@
   let storyMsg = $state('');
   let storyEnding = $state<StoryEnding | null>(null);
   let storyOutcome = $state<{ won: boolean; nextMissionId: string | null; ending?: string } | null>(null);
+  let briefingMissionId = $state<string | null>(null);
   // Map editor.
   let editorRows = $state<string[]>(createEmptyMap('g'));
   let editorBrush = $state('g');
@@ -161,6 +162,8 @@
   let missionProgress = $derived(game && game.mission ? inspectMission(game) : null);
   let dialogue = $derived(game && game.mission ? activeDialogue(game) : null);
   let storyMission = $derived(story ? currentStoryMission(story) : null);
+  let briefingMission = $derived(briefingMissionId ? MISSIONS.find((m) => m.id === briefingMissionId) ?? null : null);
+  let briefing = $derived(briefingMissionId ? getBriefing(briefingMissionId) : null);
   let campaignNextName = $derived.by(() => {
     if (!campaign) return '';
     const id = nextCampaignScenario(campaign) ?? currentScenarioId(campaign);
@@ -330,6 +333,16 @@
     }
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (screen === 'briefing') {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        launchStoryMission();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelBriefing();
+      }
+      return;
+    }
     if (screen !== 'game' || !game) return;
     if (dialogue) {
       if (e.key >= '1' && e.key <= '9') {
@@ -652,6 +665,7 @@
     storyMsg = 'Сюжетная кампания сброшена.';
   }
 
+  /** Show the pre-mission briefing (king's instructions + mission description). */
   function startStoryMission(id: string): void {
     if (!story) return;
     const idx = MISSIONS.findIndex((m) => m.id === id);
@@ -659,8 +673,33 @@
     writeStory(story);
     storyOutcome = null;
     storyEnding = null;
+    briefingMissionId = id;
+    // Leave the current battle screen; a fresh renderer is created on launch.
+    renderer?.destroy();
+    renderer = null;
+    (window as unknown as { __locRenderer?: GameView }).__locRenderer = undefined;
+    game = null;
+    busy = false;
+    altDown = false;
+    showCauldron = false;
+    gameToken += 1;
+    screen = 'briefing';
+    sfx.play('click');
+  }
+
+  /** Actually start the mission after the briefing screen. */
+  function launchStoryMission(): void {
+    if (!story || !briefingMissionId) return;
+    const id = briefingMissionId;
+    const idx = Math.max(0, MISSIONS.findIndex((m) => m.id === id));
     const s = createGame(id, seed + idx * 7919, { players: 1, design: story.design, missionId: id });
+    briefingMissionId = null;
     beginGame(s);
+  }
+
+  function cancelBriefing(): void {
+    briefingMissionId = null;
+    backToMenu();
   }
 
   function claimStoryOutcome(): void {
@@ -1337,6 +1376,31 @@
       </section>
     </div>
   </main>
+{:else if screen === 'briefing' && briefingMission && briefing}
+  <main class="briefing-screen">
+    <div class="briefing-card">
+      <div class="briefing-act">Акт {briefingMission.act} · Миссия {briefingMission.order} из {MISSIONS.length}</div>
+      <h1 class="briefing-title">{briefingMission.title}</h1>
+      <p class="briefing-situation">{briefingMission.situation}</p>
+      <div class="briefing-king">
+        <div class="briefing-king-name">{briefing.from}</div>
+        <p class="briefing-king-text">«{briefing.text}»</p>
+      </div>
+      <ul class="briefing-facts">
+        <li><b>Цель:</b> {briefingMission.goal}</li>
+        {#if briefingMission.bonus}<li><b>Необязательно:</b> {briefingMission.bonus}</li>{/if}
+        {#if briefingMission.mechanics}<li><b>Механики:</b> {briefingMission.mechanics}</li>{/if}
+        {#if briefingMission.story}<li><b>Сюжет:</b> {briefingMission.story}</li>{/if}
+        {#if briefingMission.turnLimit !== undefined}<li><b>Лимит ходов:</b> {briefingMission.turnLimit}</li>{/if}
+        {#if briefingMission.stealth}<li><b>Стелс:</b> предел тревоги {briefingMission.stealth.maxAlert}</li>{/if}
+      </ul>
+      <div class="briefing-actions">
+        <button class="briefing-start" onclick={launchStoryMission}>Начать миссию</button>
+        <button class="briefing-back" onclick={cancelBriefing}>В меню</button>
+      </div>
+      <p class="briefing-hint">Enter — начать · Esc — в меню</p>
+    </div>
+  </main>
 {:else if screen === 'editor'}
   <main class="editor-screen">
     <header class="editor-head">
@@ -1385,6 +1449,13 @@
         <div class="zoom-controls">
           <button title="Приблизить" onclick={() => renderer?.zoomBy?.(1.2)}>+</button>
           <button title="Отдалить" onclick={() => renderer?.zoomBy?.(1 / 1.2)}>−</button>
+        </div>
+      {/if}
+      {#if game.mission && (game.mission.bonusTurnsLeft ?? 0) > 0}
+        {@const turnsLeft = game.mission.bonusTurnsLeft ?? 0}
+        <div class="bonus-timer" class:shifted={viewMode === 'iso'} title="Ходов на дополнительную цель">
+          <span class="bonus-timer-icon">⏳</span>
+          <span class="bonus-timer-text">Доп. цель: <b>{turnsLeft}</b> {turnsLeft === 1 ? 'ход' : turnsLeft < 5 ? 'хода' : 'ходов'}</span>
         </div>
       {/if}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -1490,6 +1561,9 @@
                 </li>
               {/each}
             </ul>
+          {/if}
+          {#if (game.mission.bonusTurnsLeft ?? 0) > 0}
+            <p class="mission-limit">Доп. цель: осталось {game.mission.bonusTurnsLeft ?? 0} ходов</p>
           {/if}
           {#if mdef.turnLimit !== undefined}
             <p class="mission-limit">Лимит ходов: {game.turn} / {mdef.turnLimit}</p>
@@ -2008,6 +2082,10 @@
   .map { width: 100%; height: 100%; cursor: crosshair; }
   .zoom-controls { position: absolute; top: 10px; left: 10px; display: flex; flex-direction: column; gap: 4px; z-index: 5; }
   .zoom-controls button { width: 30px; height: 30px; font-size: 1rem; font-weight: 700; }
+  .bonus-timer { position: absolute; top: 10px; left: 10px; z-index: 6; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: rgba(26, 20, 46, 0.9); border: 1px solid #c9972e; box-shadow: 0 0 14px rgba(255, 190, 70, 0.35); color: #ffe9a8; font-size: 0.82rem; pointer-events: none; }
+  .bonus-timer.shifted { left: 52px; }
+  .bonus-timer-icon { font-size: 0.95rem; }
+  .bonus-timer-text b { color: #fff2b0; }
   .map :global(canvas) { display: block; width: 100%; height: 100%; }
   .gameover { position: absolute; inset: 0; background: rgba(8,8,14,0.86); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
   .gameover h2 { color: #ffd040; margin: 0; }
@@ -2093,6 +2171,91 @@
   .fragment-journal summary { cursor: pointer; color: #5a1e0a; font-weight: 700; }
   .fragment-journal ul { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 22px; }
   .fragment-journal li { margin-bottom: 3px; break-inside: avoid; }
+
+  /* --- Брифинг перед миссией --- */
+  .briefing-screen {
+    min-height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 16px;
+    box-sizing: border-box;
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(120, 60, 255, 0.22), transparent 60%),
+      radial-gradient(ellipse at 50% 100%, rgba(255, 150, 40, 0.18), transparent 55%),
+      #0b0b10;
+    overflow-y: auto;
+  }
+  .briefing-card {
+    position: relative;
+    width: min(680px, 96vw);
+    padding: 30px 34px 26px;
+    color: #2b1a0b;
+    border-radius: 4px;
+    font-family: Georgia, 'Palatino Linotype', 'Times New Roman', serif;
+    background:
+      radial-gradient(ellipse at 20% 0%, rgba(255,248,220,.55), transparent 55%),
+      radial-gradient(ellipse at 85% 100%, rgba(120,70,20,.25), transparent 55%),
+      repeating-linear-gradient(180deg, rgba(90,55,20,.05) 0 2px, transparent 2px 6px),
+      linear-gradient(180deg, #ecd9ad 0%, #e2c893 45%, #d4b67c 100%);
+    box-shadow:
+      inset 0 0 60px rgba(110,65,20,.42),
+      inset 0 0 6px rgba(60,30,5,.5),
+      0 18px 50px rgba(0,0,0,.7);
+  }
+  .briefing-card::before,
+  .briefing-card::after {
+    content: '';
+    position: absolute; left: -16px; right: -16px; height: 22px;
+    border-radius: 11px;
+    background: linear-gradient(180deg, #8a5a2a 0%, #5e3a16 35%, #3b220b 70%, #6b4520 100%);
+    box-shadow: 0 3px 8px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,220,160,.4);
+  }
+  .briefing-card::before { top: -12px; }
+  .briefing-card::after { bottom: -12px; }
+  .briefing-act {
+    font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; color: #7a5d36;
+    margin-bottom: 6px;
+  }
+  .briefing-title {
+    margin: 0 0 12px; font-size: 1.6rem; color: #7a1f0c; letter-spacing: .03em;
+    text-shadow: 0 1px 0 rgba(255,235,190,.5);
+  }
+  .briefing-situation {
+    margin: 0 0 16px; font-size: .98rem; line-height: 1.5; color: #3d2a14; font-style: italic;
+  }
+  .briefing-king {
+    margin: 0 0 16px; padding: 12px 16px;
+    background: rgba(255, 246, 214, 0.5);
+    border-left: 4px solid #b8862a;
+    border-radius: 3px;
+    box-shadow: inset 0 0 18px rgba(110,65,20,.18);
+  }
+  .briefing-king-name {
+    font-size: .76rem; letter-spacing: .1em; text-transform: uppercase; color: #8a2a12; font-weight: 700;
+    margin-bottom: 5px;
+  }
+  .briefing-king-text { margin: 0; font-size: 1rem; line-height: 1.5; color: #33200e; }
+  .briefing-facts {
+    margin: 0 0 18px; padding: 0 0 0 18px; font-size: .88rem; line-height: 1.5; color: #3d2a14;
+  }
+  .briefing-facts li { margin-bottom: 4px; }
+  .briefing-facts b { color: #5a1e0a; }
+  .briefing-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .briefing-start {
+    background: linear-gradient(180deg, #ffe27a 0%, #f0b62c 45%, #b8730f 100%);
+    color: #2b1204; border: 2px solid #ffeaa0; border-radius: 8px;
+    font-family: inherit; font-weight: 700; font-size: 1rem; letter-spacing: .05em;
+    padding: 10px 22px; cursor: pointer;
+    box-shadow: 0 0 18px rgba(255,180,60,.4), 0 4px 10px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,220,.8);
+  }
+  .briefing-start:hover { background: linear-gradient(180deg, #fff0a8 0%, #ffc94a 45%, #c98218 100%); transform: translateY(-1px); }
+  .briefing-back {
+    background: linear-gradient(180deg, #6b4520, #3d240c); color: #f4e2b8; border: 1px solid #2a1706;
+    border-radius: 6px; padding: 9px 16px; font-family: inherit; font-size: .9rem; cursor: pointer;
+  }
+  .briefing-back:hover { background: linear-gradient(180deg, #86602f, #4f3012); }
+  .briefing-hint { margin: 12px 0 0; font-size: .72rem; color: #7a5d36; font-style: italic; }
   .editor-screen { min-height: 100%; background: #0f0f18; color: #e6e6ee; padding: 18px 24px; box-sizing: border-box; }
   .editor-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
   .editor-head h1 { margin: 0; font-size: 1.3rem; color: #ffd040; }

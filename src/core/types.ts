@@ -315,6 +315,8 @@ export interface MissionState {
   completedTurn?: number;
   /** Stealth alert level (stealth missions); reaching the limit fails the mission. */
   alert?: number;
+  /** Extra turns left to finish the optional "find" objective after the main goal is done. */
+  bonusTurnsLeft?: number;
   /** Dialogue ids waiting to be shown in the UI (first one is active). */
   dialogueQueue: string[];
   /** Dialogue ids already shown this mission. */

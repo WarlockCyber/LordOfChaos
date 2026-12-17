@@ -17,7 +17,7 @@ export interface DialogueChoice {
 export interface DialogueDef {
   id: string;
   missionId: string;
-  trigger: { kind: 'start' } | { kind: 'cell'; x: number; y: number } | { kind: 'kill'; tag: string };
+  trigger: { kind: 'cell'; x: number; y: number } | { kind: 'kill'; tag: string };
   speaker: string;
   text: string;
   choices: DialogueChoice[];
@@ -28,17 +28,6 @@ const D = (d: DialogueDef): DialogueDef => ({ once: true, ...d });
 
 export const DIALOGUES: DialogueDef[] = [
   // --- Act I ---
-  D({
-    id: 'd01_start',
-    missionId: 'm01_first_errand',
-    trigger: { kind: 'start' },
-    speaker: 'Король Ларан',
-    text: 'Молодой маг, добро пожаловать на службу! Гоблины захватили сторожевую башню на востоке. Очисти её и лес вокруг, и я щедро награжу тебя.',
-    choices: [
-      { text: 'Служу короне.', reply: 'Король улыбается: «Вот и славно. Ступай»', flag: 'm01_king_favor' },
-      { text: 'Сначала осмотрюсь.', reply: 'Король кивает: «Время — твой союзник».' },
-    ],
-  }),
   D({
     id: 'd03_books',
     missionId: 'm03_hill_vault',
@@ -74,17 +63,6 @@ export const DIALOGUES: DialogueDef[] = [
   }),
 
   // --- Act II ---
-  D({
-    id: 'd07_monks',
-    missionId: 'm07_monastery',
-    trigger: { kind: 'start' },
-    speaker: 'Монах-привратник',
-    text: '«Король уже приходил за этими книгами. Они — части одного заклинания. Не проливай нашу кровь, маг».',
-    choices: [
-      { text: 'Обещаю не убивать монахов.', reply: 'Монах склоняет голову. Ты даёшь слово.', flag: 'm07_mercy' },
-      { text: 'Мне нужны книги, и я их возьму.', reply: 'Монах молча отступает в тень.' },
-    ],
-  }),
   D({
     id: 'd09_ambassador',
     missionId: 'm09_south_ambassador',
@@ -167,17 +145,6 @@ export const DIALOGUES: DialogueDef[] = [
   }),
 
   // --- Act IV ---
-  D({
-    id: 'd19_laran',
-    missionId: 'm19_crown_night',
-    trigger: { kind: 'start' },
-    speaker: 'Король Ларан',
-    text: '«Ты был лучшим из моих слуг. Ритуал уже не остановить. Встань рядом со мной — и Северная Корна поклонится нам обоим».',
-    choices: [
-      { text: 'Я тебе не служу.', reply: 'Король смеётся: «Тогда умри, как умер тот, кто был до тебя».' },
-      { text: 'Я подумаю...', reply: 'Ты тянешь время, и гвардия выступает вперёд.' },
-    ],
-  }),
   D({
     id: 'd20_final',
     missionId: 'm20_chaos_lord',

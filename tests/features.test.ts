@@ -19,7 +19,7 @@ import { createEmptyMap, setCell, validateMapRows, textToMap, mapToText, scenari
 import { createReplay, runReplay, createRecorder, recordAndApply, stateFingerprint } from '../src/core/replay';
 import { exploredTiles, markExplored, visibleTiles, visibleUnits } from '../src/core/visibility';
 import { parseSave } from '../src/core/save';
-import { MISSIONS, validateMissions, getMission } from '../src/core/missions';
+import { MISSIONS, validateMissions, getMission, getBriefing, MISSION_BRIEFINGS } from '../src/core/missions';
 import { DIALOGUES, validateDialogues } from '../src/core/dialogues';
 import { createStory, recordStoryMission, determineEnding, serializeStory, parseStory, parseStoryFile } from '../src/core/story';
 import { UNIT_MODELS, ITEM_MODELS } from '../src/render/models';
@@ -573,10 +573,11 @@ describe('story missions framework', () => {
 
   it('wins when all required objectives are complete', () => {
     const s = createGame('m01_first_errand', 5, { players: 1, missionId: 'm01_first_errand' });
-    // The mission opens with a dialogue: the win is deferred until answered.
-    expect(activeDialogue(s)).not.toBeNull();
-    chooseDialogue(s, 0);
+    // Briefing is shown before the mission; no modal dialogue opens at start.
+    expect(activeDialogue(s)).toBeNull();
     for (const u of s.units) if (u.owner === 2) u.alive = false;
+    // Collect the optional book so no bonus countdown is started.
+    s.mission!.collected.push('book');
     checkVictory(s);
     expect(s.phase).toBe('gameOver');
     expect(s.winner).toBe(1);
@@ -592,7 +593,37 @@ describe('story missions framework', () => {
     const res = pickUp(s, w.id);
     expect(res.ok).toBe(true);
     expect(s.mission?.collected).toContain('crown');
+    // The main goal is done, but the optional books can still be found:
+    // a 5-turn bonus countdown starts instead of ending right away.
+    expect(s.mission?.status).toBe('playing');
+    expect(s.mission?.bonusTurnsLeft).toBe(5);
+    // Collecting the remaining books finishes the bonus and ends the mission.
+    for (const [x, y] of [[14, 14], [22, 14], [20, 22]] as const) {
+      w.x = x;
+      w.y = y;
+      w.ap = 34;
+      expect(pickUp(s, w.id).ok).toBe(true);
+    }
     expect(s.mission?.status).toBe('won');
+    expect(s.phase).toBe('gameOver');
+  });
+
+  it('gives 5 turns for the optional find objective after the main goal and then ends the mission', () => {
+    const s = createGame('m03_hill_vault', 5, { players: 1, missionId: 'm03_hill_vault' });
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    w.x = 17;
+    w.y = 12;
+    w.ap = 34;
+    expect(pickUp(s, w.id).ok).toBe(true);
+    expect(s.mission?.bonusTurnsLeft).toBe(5);
+    for (let i = 0; i < 5; i++) {
+      expect(s.phase).toBe('playing');
+      endTurn(s);
+      if (s.phase === 'playing') endTurn(s);
+    }
+    expect(s.mission?.status).toBe('won');
+    expect(s.phase).toBe('gameOver');
+    expect(s.mission?.collected).toContain('crown');
   });
 
   it('loses the mission when the wizard dies', () => {
@@ -620,6 +651,7 @@ describe('story missions framework', () => {
     const s = createGame(m.id, 5, { players: 1, missionId: m.id });
     while (activeDialogue(s)) chooseDialogue(s, 0);
     for (const u of s.units) if (u.owner === 2) u.alive = false;
+    s.mission!.collected.push('book');
     checkVictory(s);
     const res = recordStoryMission(story, s);
     expect(res.won).toBe(true);
@@ -644,16 +676,15 @@ describe('story dialogues and boss phases', () => {
     expect(validateDialogues()).toEqual([]);
   });
 
-  it('shows the mission start dialogue and applies the chosen flag', () => {
+  it('does not open a modal dialogue at mission start (briefing replaces it)', () => {
     const s = createGame('m01_first_errand', 5, { players: 1, missionId: 'm01_first_errand' });
-    const d = activeDialogue(s);
-    expect(d?.speaker).toBe('Король Ларан');
-    const res = chooseDialogue(s, 0);
-    expect(res.ok).toBe(true);
-    expect(s.mission?.flags).toContain('m01_king_favor');
     expect(activeDialogue(s)).toBeNull();
-    expect(s.mission?.lastReply).toContain('Король');
-    // Choosing again without an active dialogue fails.
+    // No dialogue is queued at start in every mission.
+    for (const m of MISSIONS) {
+      const st = createGame(m.id, 5, { players: 1, missionId: m.id });
+      expect(activeDialogue(st), `mission ${m.id}`).toBeNull();
+    }
+    // Choosing without an active dialogue fails.
     expect(chooseDialogue(s, 0).ok).toBe(false);
   });
 
@@ -921,5 +952,20 @@ describe('full story campaign playthrough (simulated)', () => {
     expect(story.completed.length).toBe(20);
     expect(story.ending).toBeDefined();
     expect(story.design.budget).toBeGreaterThan(600);
+  });
+});
+
+
+describe('mission briefings', () => {
+  it('provides a king briefing for every mission', () => {
+    expect(validateMissions()).toEqual([]);
+    for (const m of MISSIONS) {
+      expect(MISSION_BRIEFINGS[m.id], `briefing ${m.id}`).toBeDefined();
+      const b = getBriefing(m.id);
+      expect(b.from.trim().length).toBeGreaterThan(2);
+      expect(b.text.trim().length).toBeGreaterThan(20);
+    }
+    expect(getBriefing('m01_first_errand').from).toBe('Король Ларан');
+    expect(getBriefing('unknown_mission').from).toBe('Сводка');
   });
 });

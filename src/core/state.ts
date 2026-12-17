@@ -437,7 +437,6 @@ export function createGame(scenarioId: string, seed = 1, options: CreateGameOpti
   // Wizard 1 moves first.
   startPlayerTurn(state, state.players[0].id);
   if (mission) {
-    triggerDialogues(state, { kind: 'start' });
     checkMission(state);
   }
   return state;
@@ -506,8 +505,8 @@ function enqueueDialogue(state: GameState, id: string): void {
   log(state, `Диалог: ${d.speaker}`, 'system');
 }
 
-/** Trigger start/cell/kill dialogues for the mission. */
-function triggerDialogues(state: GameState, trigger: { kind: 'start' } | { kind: 'cell'; x: number; y: number } | { kind: 'kill'; tag: string }): void {
+/** Trigger cell/kill dialogues for the mission (briefing replaces start dialogues). */
+function triggerDialogues(state: GameState, trigger: { kind: 'cell'; x: number; y: number } | { kind: 'kill'; tag: string }): void {
   if (!state.mission) return;
   for (const d of dialoguesForMission(state.mission.missionId)) {
     if (state.mission.seenDialogues.includes(d.id)) continue;
@@ -515,7 +514,6 @@ function triggerDialogues(state: GameState, trigger: { kind: 'start' } | { kind:
     if (t.kind !== trigger.kind) continue;
     if (t.kind === 'cell' && trigger.kind === 'cell' && t.x === trigger.x && t.y === trigger.y) enqueueDialogue(state, d.id);
     if (t.kind === 'kill' && trigger.kind === 'kill' && t.tag === trigger.tag) enqueueDialogue(state, d.id);
-    if (t.kind === 'start') enqueueDialogue(state, d.id);
   }
 }
 
@@ -562,7 +560,14 @@ export interface MissionProgress {
   complete: boolean;
   objectives: { desc: string; done: boolean; optional: boolean }[];
   failReason?: string;
+  /** An optional "find" (collect) objective is still unfinished. */
+  bonusPending?: boolean;
+  /** Turns left to finish the optional objective (after the main goal is done). */
+  bonusTurnsLeft?: number;
 }
+
+/** Turns granted to finish an optional "find" objective after the main goal. */
+export const BONUS_TURNS = 5;
 
 /** Pure evaluation of mission objectives (no state changes; used by UI/tests). */
 export function inspectMission(state: GameState): MissionProgress | null {
@@ -635,7 +640,11 @@ export function inspectMission(state: GameState): MissionProgress | null {
     failReason = failReason ?? 'Портал закрылся — пути к отступлению нет.';
   }
   const complete = !failReason && allRequiredDone;
-  return { complete, objectives: results, failReason };
+  // Optional "find" objectives (collect items) that are still incomplete.
+  const bonusPending = m.objectives.some(
+    (o, i) => o.optional && o.type === 'collect' && !results[i].done,
+  );
+  return { complete, objectives: results, failReason, bonusPending, bonusTurnsLeft: ms.bonusTurnsLeft };
 }
 
 /**
@@ -695,6 +704,21 @@ export function evaluateMission(state: GameState): MissionProgress | null {
     return progress;
   }
   if (progress.complete) {
+    // Main goal is done: if an optional "find" objective is still open, start
+    // (or continue) the 5-turn countdown instead of finishing right away.
+    if (progress.bonusPending) {
+      if (ms.bonusTurnsLeft === undefined) {
+        ms.bonusTurnsLeft = BONUS_TURNS;
+        log(
+          state,
+          `Основная цель выполнена! У вас ${BONUS_TURNS} ходов, чтобы завершить дополнительную цель.`,
+          'system',
+        );
+        return progress;
+      }
+      if (ms.bonusTurnsLeft > 0) return progress;
+      log(state, 'Время на дополнительную цель вышло.', 'system');
+    }
     ms.status = 'won';
     ms.completedTurn = state.turn;
     ms.flags.push(...(m.rewardFlags ?? []));
@@ -820,6 +844,14 @@ export function endTurn(state: GameState): void {
     updateStealth(state);
     checkMission(state);
     if (state.phase !== 'playing') return;
+    // Optional "find" objective countdown: each player turn spends one turn.
+    const ms = state.mission;
+    if (ms.bonusTurnsLeft !== undefined && ms.bonusTurnsLeft > 0) {
+      ms.bonusTurnsLeft -= 1;
+      if (ms.bonusTurnsLeft > 0) {
+        log(state, `Дополнительная цель: осталось ${ms.bonusTurnsLeft} ходов.`, 'info');
+      }
+    }
   }
   markExplored(state, state.currentPlayer);
   const count = state.players.length;
