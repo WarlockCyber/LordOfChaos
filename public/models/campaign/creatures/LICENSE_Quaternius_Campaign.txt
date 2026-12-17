@@ -1,0 +1,11 @@
+Models in this folder and in ../items/ are by Quaternius (https://quaternius.com),
+taken from the CC0 1.0 model packs mirrored in the fan showcase repository
+https://github.com/trebeljahr/quaternius-showcase (see LICENSES.md there):
+
+  KnightCharacter.glb, King.glb  - Ultimate Modular Men / Animated Knight packs (CC0 1.0)
+  Wolf.glb                        - Ultimate Animated Animal Pack (CC0 1.0)
+  Snake_angry.glb                 - Easy Enemy Pack (CC0 1.0)
+  ../items/*.glb                  - Ultimate RPG Pack (CC0 1.0)
+
+License: CC0 1.0 Universal (public domain dedication)
+https://creativecommons.org/publicdomain/zero/1.0/

@@ -208,7 +208,7 @@ describe('turn flow', () => {
 
 describe('creatures', () => {
   it('has all 25 original creatures with their values', () => {
-    expect(Object.keys(CREATURES).length).toBe(25);
+    expect(Object.keys(CREATURES).length).toBeGreaterThanOrEqual(25);
     const stone = CREATURES.gold_dragon;
     expect(stone.apGround).toBe(38);
     expect(stone.apFly).toBe(40);

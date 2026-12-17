@@ -29,6 +29,10 @@ export const ITEMS: Record<string, ItemDef> = {
   potion: I({ id: 'potion', name: 'Зелье', weight: 4, combat: 0, defence: 0, thrown: 0, fireproof: true, potion: 1 }),
   key: I({ id: 'key', name: 'Ключ', weight: 1, combat: 0, defence: 0, thrown: 0, fireproof: true }),
   chest: I({ id: 'chest', name: 'Сундук', weight: 12, combat: 0, defence: 0, thrown: 0 }),
+  book: I({ id: 'book', name: 'Книга', weight: 2, combat: 0, defence: 0, thrown: 0, fireproof: true }),
+  scroll: I({ id: 'scroll', name: 'Свиток', weight: 1, combat: 0, defence: 0, thrown: 0, fireproof: true }),
+  crown: I({ id: 'crown', name: 'Печать предков', weight: 2, combat: 0, defence: 0, thrown: 0, treasure: 20, fireproof: true }),
+  crystal: I({ id: 'crystal', name: 'Кристалл', weight: 2, combat: 0, defence: 0, thrown: 0, treasure: 10, fireproof: true }),
 };
 
 /** Total treasure value carried by a unit (counted as score on portal exit). */

@@ -194,6 +194,12 @@ export interface Unit {
   /** Mount mechanics: rider -> mount unit id, mount -> rider unit id. */
   riding?: number | null;
   riderId?: number | null;
+  /** Remaining turns unconscious from a non-lethal hit (0/undefined = awake). */
+  stunTurns?: number;
+  /** Mission spawn tag (enemy/boss/civilian/monk...). */
+  tag?: string;
+  /** Display name override for mission spawns. */
+  missionName?: string;
 }
 
 export interface Player {
@@ -233,6 +239,7 @@ export type GameEvent =
   | { type: 'spell'; unitId: number; spellId: string; tx?: number; ty?: number }
   | { type: 'summon'; unitId: number; byUnitId: number }
   | { type: 'teleport'; unitId: number; fromX: number; fromY: number; toX: number; toY: number }
+  | { type: 'stun'; unitId: number }
   | { type: 'turn'; playerId: number };
 
 export interface GameState {
@@ -273,6 +280,47 @@ export interface GameState {
   events: GameEvent[];
   /** Scenario definition for a custom (editor-made) map. */
   customScenario?: ScenarioDef | null;
+  /** Story campaign mission state (null/absent outside missions). */
+  mission?: MissionState | null;
+}
+
+/** Objective of a story mission. */
+export interface MissionObjective {
+  type: 'eliminate' | 'boss' | 'collect' | 'survive' | 'reach' | 'escape' | 'protect' | 'no_kill';
+  desc: string;
+  /** Spawn tag the objective applies to (eliminate/boss/protect/no_kill). */
+  tag?: string;
+  /** Item defIds that must be picked up (collect). */
+  items?: string[];
+  /** Turns to survive (survive). */
+  turns?: number;
+  /** Target cell (reach). */
+  x?: number;
+  y?: number;
+  /** Optional (bonus) objectives do not block victory. */
+  optional?: boolean;
+}
+
+export interface MissionState {
+  missionId: string;
+  status: 'playing' | 'won' | 'lost';
+  failReason?: string;
+  /** Story flags earned in this mission (set via dialogue/choices/events). */
+  flags: string[];
+  /** Item defIds picked up during the mission. */
+  collected: string[];
+  /** Tags of spawned units that have died. */
+  killedTags: string[];
+  /** Turns spent in the mission (1-based). */
+  completedTurn?: number;
+  /** Stealth alert level (stealth missions); reaching the limit fails the mission. */
+  alert?: number;
+  /** Dialogue ids waiting to be shown in the UI (first one is active). */
+  dialogueQueue: string[];
+  /** Dialogue ids already shown this mission. */
+  seenDialogues: string[];
+  /** Reply text of the last chosen dialogue option (shown as a note). */
+  lastReply?: string;
 }
 
 export interface ScenarioDef {

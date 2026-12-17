@@ -59,6 +59,37 @@ const QUATERNIUS_SMALL_CLIPS: ClipMap = {
   death: 'Death',
 };
 
+/** KayKit Character packs (Adventurers, Skeletons): shared clip names. */
+const KAYKIT_CHARACTER_CLIPS: ClipMap = {
+  idle: 'Idle',
+  walk: 'Walking_A',
+  attack: '1H_Melee_Attack_Chop',
+  hit: 'Hit_A',
+  death: 'Death_A',
+  cast: 'Spellcast_Shoot',
+};
+
+const WOLF_CLIPS: ClipMap = {
+  idle: 'AnimalArmature|Idle',
+  walk: 'AnimalArmature|Walk',
+  attack: 'AnimalArmature|Attack',
+  hit: 'AnimalArmature|Idle_HitReact_Left',
+  death: 'AnimalArmature|Death',
+};
+
+const SNAKE_CLIPS: ClipMap = {
+  idle: 'SnakeArmature|Snake_Idle',
+  walk: 'SnakeArmature|Snake_Walk',
+  attack: 'SnakeArmature|Snake_Attack',
+};
+
+const KNIGHT_CHARACTER_CLIPS: ClipMap = {
+  idle: 'HumanArmature|Idle',
+  walk: 'HumanArmature|Walking',
+  attack: 'HumanArmature|swordAttackJump',
+  death: 'HumanArmature|Death',
+};
+
 // Item models: KayKit Dungeon Remastered (CC0, Kay Lousberg).
 const ITEM_MODEL_DEFS: Record<string, ModelAssetDef> = {
   item_chest_gold: { file: 'models/kaykit/items/chest_gold.glb', height: 0.62, clips: {} },
@@ -74,6 +105,13 @@ const ITEM_MODEL_DEFS: Record<string, ModelAssetDef> = {
   item_plate_food_b: { file: 'models/kaykit/items/plate_food_B.gltf.glb', height: 0.32, clips: {} },
   item_key: { file: 'models/kaykit/items/key.gltf.glb', height: 0.3, clips: {} },
   item_box: { file: 'models/kaykit/items/box_small_decorated.gltf.glb', height: 0.48, clips: {} },
+  // Campaign fragments and relics (Quaternius Ultimate RPG Pack, CC0).
+  item_book: { file: 'models/campaign/items/Book1_Closed.glb', height: 0.34, clips: {} },
+  item_book2: { file: 'models/campaign/items/Book2_Closed.glb', height: 0.36, clips: {} },
+  item_book3: { file: 'models/campaign/items/Book3_Closed.glb', height: 0.38, clips: {} },
+  item_scroll: { file: 'models/campaign/items/Scroll.glb', height: 0.28, clips: {} },
+  item_crown: { file: 'models/campaign/items/Crown.glb', height: 0.32, clips: {} },
+  item_crystal: { file: 'models/campaign/items/Crystal1.glb', height: 0.36, clips: {} },
 };
 
 // Scenery models placed on terrain cells (KayKit Medieval Hexagon Pack and
@@ -120,6 +158,18 @@ export const MODEL_ASSETS: Record<string, ModelAssetDef> = {
     height: 0.55,
     clips: { idle: 'idle-loop', walk: 'walk-loop', attack: 'attack' },
   },
+  // --- Story campaign models (CC0: KayKit Skeletons/Adventurers, Quaternius) ---
+  skeleton_warrior: { file: 'models/campaign/skeletons/Skeleton_Warrior.glb', height: 1.3, clips: KAYKIT_CHARACTER_CLIPS },
+  skeleton_mage: { file: 'models/campaign/skeletons/Skeleton_Mage.glb', height: 1.25, clips: KAYKIT_CHARACTER_CLIPS },
+  skeleton_rogue: { file: 'models/campaign/skeletons/Skeleton_Rogue.glb', height: 1.25, clips: KAYKIT_CHARACTER_CLIPS },
+  skeleton_minion: { file: 'models/campaign/skeletons/Skeleton_Minion.glb', height: 1.1, clips: KAYKIT_CHARACTER_CLIPS },
+  knight_adv: { file: 'models/campaign/adventurers/Knight.glb', height: 1.5, clips: KAYKIT_CHARACTER_CLIPS },
+  barbarian_adv: { file: 'models/campaign/adventurers/Barbarian.glb', height: 1.5, clips: KAYKIT_CHARACTER_CLIPS },
+  rogue_hooded: { file: 'models/campaign/adventurers/Rogue_Hooded.glb', height: 1.45, clips: KAYKIT_CHARACTER_CLIPS },
+  wolf_campaign: { file: 'models/campaign/creatures/Wolf.glb', height: 0.85, clips: WOLF_CLIPS },
+  snake_campaign: { file: 'models/campaign/creatures/Snake_angry.glb', height: 0.9, clips: SNAKE_CLIPS },
+  knight_single: { file: 'models/campaign/creatures/KnightCharacter.glb', height: 1.5, clips: KNIGHT_CHARACTER_CLIPS },
+  king_static: { file: 'models/campaign/creatures/King.glb', height: 1.55, clips: {} },
   fish: { file: 'models/q/Fish.gltf', height: 0.95, clips: GROUND_CLIPS },
   pigeon: { file: 'models/q/Pigeon.gltf', height: 0.85, clips: FLY_CLIPS },
   dragon: { file: 'models/q/Dragon.gltf', height: 1.35, clips: FLY_CLIPS },
@@ -149,6 +199,10 @@ export const ITEM_MODELS: Record<string, { asset: string; scale?: number; spin?:
   apple: { asset: 'item_plate_food_a', spin: true },
   food: { asset: 'item_plate_food_b', spin: true },
   potion: { asset: 'item_bottle_green', spin: true },
+  book: { asset: 'item_book', spin: true },
+  scroll: { asset: 'item_scroll', spin: true },
+  crown: { asset: 'item_crown', spin: true },
+  crystal: { asset: 'item_crystal', spin: true },
 };
 
 export function itemModelFor(defId: string, potion = false): { asset: string; scale?: number; spin?: boolean } | null {
@@ -184,6 +238,29 @@ export const UNIT_MODELS: Record<string, { asset: string; scale?: number }> = {
   spectre: { asset: 'ghost_skull' },
   demon: { asset: 'demon' },
   giant_spider: { asset: 'spider' },
+  // Story campaign creatures (reskins of CC0 campaign models).
+  wolf: { asset: 'wolf_campaign' },
+  orc: { asset: 'orc', scale: 0.95 },
+  orc_chief: { asset: 'orc', scale: 1.12 },
+  goblin_shaman: { asset: 'orc', scale: 0.8 },
+  skeleton: { asset: 'skeleton_warrior' },
+  skeleton_mage: { asset: 'skeleton_mage' },
+  wraith: { asset: 'ghost' },
+  knight: { asset: 'knight_adv' },
+  dark_knight: { asset: 'knight_single', scale: 1.05 },
+  mercenary: { asset: 'barbarian_adv', scale: 0.97 },
+  cultist: { asset: 'rogue_hooded' },
+  chaos_priest: { asset: 'rogue_hooded', scale: 1.05 },
+  monk: { asset: 'barbarian_adv', scale: 0.92 },
+  spy: { asset: 'rogue_hooded', scale: 0.95 },
+  astrologer: { asset: 'wizard_figure' },
+  elemental: { asset: 'blue_demon', scale: 0.95 },
+  golem: { asset: 'yeti', scale: 1.1 },
+  construct: { asset: 'knight_single', scale: 0.95 },
+  ancient_worm: { asset: 'snake_campaign', scale: 1.6 },
+  avatar: { asset: 'demon', scale: 1.15 },
+  king_laran: { asset: 'knight_adv', scale: 1.1 },
+  civilian: { asset: 'barbarian_adv', scale: 0.85 },
 };
 
 function resolveUrl(file: string): string {

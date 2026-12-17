@@ -200,6 +200,33 @@ try {
   await page.screenshot({ path: 'screenshots/06-ragaril.png' });
   console.log('ragaril round:', (await page.textContent('.sidebar'))?.match(/Раунд\s*(\d+)/)?.[1]);
 
+  // Story campaign: start mission 1, answer the opening dialogue, check the mission card.
+  await page.goto(URL, { waitUntil: 'networkidle' });
+  await page.evaluate(() => localStorage.removeItem('loc.story.v1'));
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.click('button:has-text("Начать сюжетную кампанию")');
+  await page.waitForSelector('canvas');
+  await page.waitForFunction(() => window.__locModelsReady === true, { timeout: 40000 });
+  await sleep(800);
+  const hasDialogue = (await page.locator('.dialogue-modal').count()) > 0;
+  console.log('story dialogue shown:', hasDialogue);
+  if (!hasDialogue) errors.push('story mission did not show the opening dialogue');
+  if (hasDialogue) {
+    await page.screenshot({ path: 'screenshots/08-story-dialogue.png' });
+    await page.keyboard.press('1');
+    await sleep(400);
+  }
+  const missionCard = (await page.locator('.mission-card').textContent())?.replace(/\s+/g, ' ').trim() ?? '';
+  console.log('story mission card:', missionCard.slice(0, 90));
+  if (!/Миссия 1\. Первое поручение/.test(missionCard)) errors.push(`story mission card missing: ${missionCard}`);
+  const storyFlags = await page.evaluate(() => {
+    const raw = localStorage.getItem('loc.story.v1');
+    return raw ? JSON.parse(raw).missionIndex : null;
+  });
+  console.log('story saved index:', storyFlags);
+  if (storyFlags !== 0) errors.push('story progress was not saved');
+  await page.screenshot({ path: 'screenshots/09-story-mission.png' });
+
   console.log('console errors:', errors.length ? errors : 'none');
   if (errors.length) process.exitCode = 1;
 } catch (e) {

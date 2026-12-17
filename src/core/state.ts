@@ -16,7 +16,9 @@ import { createRng, type Rng } from './rng';
 import { getScenario } from './scenarios';
 import { SPELLS, SPELL_IDS, spellRange } from './spells';
 import { TERRAIN, TERRAIN_TO_CHAR } from './terrain';
-import type { CreatureDef, FireField, GameEvent, GameState, Player, ScenarioDef, Unit } from './types';
+import type { CreatureDef, FireField, GameEvent, GameState, MissionState, Player, ScenarioDef, Unit } from './types';
+import { getMission, missionScenario } from './missions';
+import { dialoguesForMission, getDialogue } from './dialogues';
 import { canSeeUnit, cellOf, hasLineOfSight, markExplored, spellLineOfSight, unitAt } from './visibility';
 
 export interface ActionResult {
@@ -53,6 +55,11 @@ function rollDice(state: GameState, n: number): number {
 
 export function findUnit(state: GameState, id: number): Unit | undefined {
   return state.units.find((u) => u.id === id);
+}
+
+/** A unit knocked out by a non-lethal attack skips its turns until it wakes. */
+export function isStunned(unit: Unit): boolean {
+  return (unit.stunTurns ?? 0) > 0;
 }
 
 export function playerOf(state: GameState, id: number): Player | undefined {
@@ -109,6 +116,7 @@ function makeWizard(
     spent: 0,
     riding: null,
     riderId: null,
+    stunTurns: 0,
     ...overrides,
   };
   if (overrides.items) {
@@ -224,6 +232,7 @@ function makeCreature(
     spent: 0,
     riding: null,
     riderId: null,
+    stunTurns: 0,
   };
   state.units.push(unit);
   return unit;
@@ -236,10 +245,13 @@ export interface CreateGameOptions {
   design?: DesignState;
   /** Custom scenario from the map editor; overrides scenarioId lookup. */
   customScenario?: ScenarioDef;
+  /** Story campaign mission id; builds the mission scenario and spawns. */
+  missionId?: string;
 }
 
 export function createGame(scenarioId: string, seed = 1, options: CreateGameOptions = {}): GameState {
-  const sc = options.customScenario ?? getScenario(scenarioId);
+  const mission = options.missionId ? getMission(options.missionId) : null;
+  const sc = options.customScenario ?? (mission ? missionScenario(mission) : getScenario(scenarioId));
   const grid = parseMap(sc.terrain);
   const rng = createRng(seed ^ 0x1234567);
   const playerCount = Math.max(1, Math.min(options.players ?? 1, sc.maxPlayers));
@@ -270,6 +282,7 @@ export function createGame(scenarioId: string, seed = 1, options: CreateGameOpti
     selectedUnitId: null,
     events: [],
     customScenario: options.customScenario ? options.customScenario : null,
+    mission: mission ? createMissionState(mission.id) : null,
   };
 
   const colors = [0xffd040, 0x40a0ff, 0x40e070, 0xff6060];
@@ -318,8 +331,8 @@ export function createGame(scenarioId: string, seed = 1, options: CreateGameOpti
     });
   }
 
-  // Enemy wizard for single-player scenarios (AI).
-  const withAI = options.ai ?? playerCount === 1;
+  // Story mission: enemies are spawned from the mission definition below.
+  const withAI = !mission && (options.ai ?? playerCount === 1);
   if (withAI) {
     const aiDef = AI_WIZARDS[sc.id] ?? AI_WIZARDS.many_coloured_land;
     const pos = sc.startPositions[playerCount % sc.startPositions.length];
@@ -341,6 +354,33 @@ export function createGame(scenarioId: string, seed = 1, options: CreateGameOpti
     });
   }
 
+  if (mission) {
+    // Mission: AI player 2 (even without a wizard), mission spawns and items.
+    const enemyPlayer = playerCount + 1;
+    state.players.push({
+      id: enemyPlayer,
+      name: mission.enemyName,
+      color: 0xc060ff,
+      isAI: true,
+      wizardId: null,
+      score: 0,
+      exited: false,
+    });
+    for (const sp of mission.spawns) {
+      const def = CREATURES[sp.defId];
+      if (!def) continue;
+      const owner = sp.owner ?? enemyPlayer;
+      const unit = makeCreature(state, def, owner, sp.x, sp.y);
+      if (sp.tag) unit.tag = sp.tag;
+      if (sp.name) {
+        unit.name = sp.name;
+        unit.missionName = sp.name;
+      }
+    }
+    for (const it of mission.items) {
+      state.droppedItems.push({ ...it });
+    }
+  } else {
   // Scatter a few neutral creatures near the centre for flavor.
   const neutralPlaces: { x: number; y: number; id: string }[] =
     sc.id === 'slayers_dungeon'
@@ -392,10 +432,285 @@ export function createGame(scenarioId: string, seed = 1, options: CreateGameOpti
   for (const tr of treasures) {
     state.droppedItems.push({ defId: tr.defId, x: tr.x, y: tr.y });
   }
+  }
 
   // Wizard 1 moves first.
   startPlayerTurn(state, state.players[0].id);
+  if (mission) {
+    triggerDialogues(state, { kind: 'start' });
+    checkMission(state);
+  }
   return state;
+}
+
+// ---------------------------------------------------------------------------
+// Story mission state and objectives
+// ---------------------------------------------------------------------------
+
+function createMissionState(missionId: string): MissionState {
+  return {
+    missionId,
+    status: 'playing',
+    flags: [],
+    collected: [],
+    killedTags: [],
+    dialogueQueue: [],
+    seenDialogues: [],
+    alert: 0,
+  };
+}
+
+/**
+ * Stealth missions: guards (enemies and neutral monks) that can see the wizard
+ * raise the alert; with no guard in sight the alert slowly drops. Reaching
+ * the mission's maxAlert fails the mission (checked in inspectMission).
+ */
+export function updateStealth(state: GameState): void {
+  const ms = state.mission;
+  if (!ms || ms.status !== 'playing' || state.phase !== 'playing') return;
+  const m = getMission(ms.missionId);
+  if (!m.stealth) return;
+  const wizard = state.units.find((u) => u.kind === 'wizard' && u.owner === 1 && u.alive);
+  if (!wizard) return;
+  const guards = state.units.filter(
+    (u) =>
+      u.alive &&
+      u.owner !== 1 &&
+      (u.owner !== 0 || u.tag === 'monk') &&
+      u.tag !== 'ambassador' &&
+      u.tag !== 'civilian' &&
+      u.tag !== 'envoy',
+  );
+  const spotted = guards.some((g) => neutralCanSee(state, g, wizard));
+  const before = ms.alert ?? 0;
+  const next = spotted ? before + 1 : Math.max(0, before - 1);
+  ms.alert = next;
+  if (next > before) {
+    log(
+      state,
+      `Тревога! Стражники заметили волшебника (${next}/${m.stealth.maxAlert}).`,
+      'system',
+    );
+  } else if (next < before) {
+    log(state, `Тревога спадает (${next}/${m.stealth.maxAlert}).`, 'info');
+  }
+}
+
+function enqueueDialogue(state: GameState, id: string): void {
+  const ms = state.mission;
+  if (!ms || ms.status !== 'playing') return;
+  if (ms.seenDialogues.includes(id) || ms.dialogueQueue.includes(id)) return;
+  const d = getDialogue(id);
+  if (!d) return;
+  ms.dialogueQueue.push(id);
+  log(state, `Диалог: ${d.speaker}`, 'system');
+}
+
+/** Trigger start/cell/kill dialogues for the mission. */
+function triggerDialogues(state: GameState, trigger: { kind: 'start' } | { kind: 'cell'; x: number; y: number } | { kind: 'kill'; tag: string }): void {
+  if (!state.mission) return;
+  for (const d of dialoguesForMission(state.mission.missionId)) {
+    if (state.mission.seenDialogues.includes(d.id)) continue;
+    const t = d.trigger;
+    if (t.kind !== trigger.kind) continue;
+    if (t.kind === 'cell' && trigger.kind === 'cell' && t.x === trigger.x && t.y === trigger.y) enqueueDialogue(state, d.id);
+    if (t.kind === 'kill' && trigger.kind === 'kill' && t.tag === trigger.tag) enqueueDialogue(state, d.id);
+    if (t.kind === 'start') enqueueDialogue(state, d.id);
+  }
+}
+
+/** Active (first queued) dialogue for the UI, or null. */
+export function activeDialogue(state: GameState): { id: string; speaker: string; text: string; choices: { text: string; reply: string }[] } | null {
+  const ms = state.mission;
+  if (!ms || ms.dialogueQueue.length === 0) return null;
+  const d = getDialogue(ms.dialogueQueue[0]);
+  if (!d) return null;
+  return { id: d.id, speaker: d.speaker, text: d.text, choices: d.choices.map((c) => ({ text: c.text, reply: c.reply })) };
+}
+
+/** Resolve the active dialogue with one of its choices (adds its flag). */
+export function chooseDialogue(state: GameState, choiceIndex: number): ActionResult {
+  const ms = state.mission;
+  if (!ms || ms.dialogueQueue.length === 0) return fail('Нет активного диалога.');
+  const id = ms.dialogueQueue[0];
+  const d = getDialogue(id);
+  if (!d) {
+    ms.dialogueQueue.shift();
+    return fail('Диалог не найден.');
+  }
+  const choice = d.choices[choiceIndex];
+  if (!choice) return fail('Нет такого варианта ответа.');
+  if (choice.flag && !ms.flags.includes(choice.flag)) ms.flags.push(choice.flag);
+  ms.lastReply = choice.reply;
+  ms.seenDialogues.push(id);
+  ms.dialogueQueue.shift();
+  log(state, choice.reply, 'system');
+  checkMission(state);
+  return ok(choice.reply);
+}
+
+/** Record the death of a mission unit for kill-tag objectives. */
+function recordMissionKill(state: GameState, victim: Unit): void {
+  if (!state.mission || !victim.tag) return;
+  if (!state.mission.killedTags.includes(victim.tag)) {
+    state.mission.killedTags.push(victim.tag);
+    triggerDialogues(state, { kind: 'kill', tag: victim.tag });
+  }
+}
+
+export interface MissionProgress {
+  complete: boolean;
+  objectives: { desc: string; done: boolean; optional: boolean }[];
+  failReason?: string;
+}
+
+/** Pure evaluation of mission objectives (no state changes; used by UI/tests). */
+export function inspectMission(state: GameState): MissionProgress | null {
+  const ms = state.mission;
+  if (!ms) return null;
+  const m = getMission(ms.missionId);
+  const player1 = state.players.find((p) => p.id === 1);
+  const wizard = state.units.find((u) => u.kind === 'wizard' && u.owner === 1);
+  const results: { desc: string; done: boolean; optional: boolean }[] = [];
+  let failReason: string | undefined;
+  let allRequiredDone = true;
+
+  for (const obj of m.objectives) {
+    let done = false;
+    switch (obj.type) {
+      case 'eliminate': {
+        const enemies = state.units.filter((u) => u.owner !== 0 && u.owner !== 1 && u.alive);
+        done = enemies.length === 0;
+        break;
+      }
+      case 'boss': {
+        const bosses = state.units.filter((u) => u.tag === (obj.tag ?? 'boss'));
+        done = bosses.every((u) => !u.alive);
+        break;
+      }
+      case 'collect': {
+        const need = obj.items ?? [];
+        done = need.every((id) => ms.collected.includes(id));
+        break;
+      }
+      case 'survive': {
+        done = state.turn >= (obj.turns ?? 1);
+        break;
+      }
+      case 'reach': {
+        done = !!wizard && wizard.x === obj.x && wizard.y === obj.y;
+        break;
+      }
+      case 'escape': {
+        done = !!player1?.exited;
+        break;
+      }
+      case 'protect': {
+        const targets = state.units.filter((u) => u.tag === (obj.tag ?? ''));
+        done = targets.length > 0 && targets.every((u) => u.alive);
+        if (targets.some((u) => !u.alive) && !obj.optional) failReason = failReason ?? 'Защищаемый союзник погиб.';
+        break;
+      }
+      case 'no_kill': {
+        done = !ms.killedTags.includes(obj.tag ?? '');
+        if (!done && !obj.optional) failReason = failReason ?? 'Нельзя было убивать этих существ.';
+        break;
+      }
+    }
+    results.push({ desc: obj.desc, done, optional: !!obj.optional });
+    if (!obj.optional && !done) allRequiredDone = false;
+  }
+
+  // Loss conditions.
+  if (!wizard || !wizard.alive) {
+    failReason = failReason ?? 'Волшебник погиб.';
+  }
+  if (m.stealth && (ms.alert ?? 0) >= m.stealth.maxAlert) {
+    failReason = failReason ?? 'Тревога поднята: стражники обнаружили волшебника.';
+  }
+  if (m.turnLimit !== undefined && state.turn > m.turnLimit) {
+    failReason = failReason ?? `Время вышло (лимит ${m.turnLimit} ходов).`;
+  }
+  if (m.objectives.some((o) => o.type === 'escape') && !state.portal && state.turn > state.portalAppearTurn) {
+    failReason = failReason ?? 'Портал закрылся — пути к отступлению нет.';
+  }
+  const complete = !failReason && allRequiredDone;
+  return { complete, objectives: results, failReason };
+}
+
+/**
+ * Boss phases for the final mission: when Ларان drops to half health he
+ * transforms once (heals, gains combat/defence, summons two avatars).
+ */
+function checkBossPhase(state: GameState): void {
+  const ms = state.mission;
+  if (!ms || ms.status !== 'playing') return;
+  if (ms.missionId !== 'm20_chaos_lord' || ms.flags.includes('boss_phase2')) return;
+  const boss = state.units.find((u) => u.tag === 'boss' && u.alive);
+  if (!boss) return;
+  if (boss.con > Math.floor(boss.maxCon / 2)) return;
+  ms.flags.push('boss_phase2');
+  boss.con = boss.maxCon;
+  boss.combat += 6;
+  boss.defence += 4;
+  const free: { x: number; y: number }[] = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const nx = wrap(boss.x + dx, state.width);
+      const ny = wrap(boss.y + dy, state.height);
+      if (unitAt(state, nx, ny)) continue;
+      if (TERRAIN[cellOf(state, nx, ny)].moveCost === 255) continue;
+      free.push({ x: nx, y: ny });
+    }
+  }
+  for (let i = 0; i < 2 && free.length > 0; i++) {
+    const pick = free.splice(i % free.length, 1)[0];
+    const def = CREATURES.avatar;
+    if (!def) break;
+    const created = makeCreature(state, def, boss.owner, pick.x, pick.y);
+    created.tag = 'enemy';
+    emit(state, { type: 'summon', unitId: created.id, byUnitId: boss.id });
+  }
+  log(state, 'Ларан пробуждает вторую форму: Хаос вырывается наружу, вокруг него поднимаются аватары!', 'system');
+}
+
+/** Check mission objectives and finish the mission when won or lost. */
+export function evaluateMission(state: GameState): MissionProgress | null {
+  const ms = state.mission;
+  if (!ms) return null;
+  if (state.phase !== 'playing' || ms.status !== 'playing') return inspectMission(state);
+  checkBossPhase(state);
+  const progress = inspectMission(state);
+  if (!progress) return null;
+  const m = getMission(ms.missionId);
+  // A pending dialogue must be answered before the mission is declared won.
+  if (progress.complete && ms.dialogueQueue.length > 0) return progress;
+  if (progress.failReason) {
+    ms.status = 'lost';
+    ms.failReason = progress.failReason;
+    state.phase = 'gameOver';
+    state.winner = 2;
+    log(state, `Миссия провалена: ${progress.failReason}`, 'system');
+    return progress;
+  }
+  if (progress.complete) {
+    ms.status = 'won';
+    ms.completedTurn = state.turn;
+    ms.flags.push(...(m.rewardFlags ?? []));
+    if (m.stealth && (ms.alert ?? 0) === 0) ms.flags.push(`${m.id}_stealth`);
+    state.phase = 'gameOver';
+    state.winner = 1;
+    log(state, `Миссия выполнена: ${m.title}!`, 'system');
+    return progress;
+  }
+  return progress;
+}
+
+/** Evaluate mission progress when a mission is active. */
+function checkMission(state: GameState): void {
+  if (!state.mission || state.mission.status !== 'playing' || state.phase !== 'playing') return;
+  evaluateMission(state);
 }
 
 // ---------------------------------------------------------------------------
@@ -473,6 +788,16 @@ export function startPlayerTurn(state: GameState, playerId: number): void {
     u.stamina = Math.min(u.maxStamina, u.stamina + recover);
 
     u.engaged = false;
+    // 6. Stun countdown: an unconscious unit gets no action points this turn.
+    if (u.stunTurns && u.stunTurns > 0) {
+      u.stunTurns -= 1;
+      if (u.stunTurns > 0) {
+        u.ap = 0;
+        log(state, `${u.name} без сознания (ещё ${u.stunTurns}).`, 'info');
+      } else {
+        log(state, `${u.name} приходит в себя.`, 'info');
+      }
+    }
   }
 
   // Once per wizard turn: mana regeneration and Magic Shield countdown.
@@ -491,6 +816,11 @@ export function startPlayerTurn(state: GameState, playerId: number): void {
 
 export function endTurn(state: GameState): void {
   if (state.phase !== 'playing') return;
+  if (state.currentPlayer === 1 && state.mission) {
+    updateStealth(state);
+    checkMission(state);
+    if (state.phase !== 'playing') return;
+  }
   markExplored(state, state.currentPlayer);
   const count = state.players.length;
   let next = state.currentPlayer;
@@ -509,6 +839,7 @@ export function endTurn(state: GameState): void {
   }
   startPlayerTurn(state, next);
   checkVictory(state);
+  if (state.mission) checkMission(state);
 }
 
 /** End-of-round effects: fire/blob spread, enchant countdown, portal timing. */
@@ -564,8 +895,12 @@ export function endRound(state: GameState): void {
     if (state.portal.turnsLeft <= 0) {
       state.portal.active = false;
       log(state, 'Портал закрылся. Оставшиеся волшебники не успели уйти.', 'system');
-      state.phase = 'gameOver';
-      state.winner = computeWinner(state);
+      if (!state.mission) {
+        state.phase = 'gameOver';
+        state.winner = computeWinner(state);
+      } else {
+        checkMission(state);
+      }
     }
   }
 }
@@ -676,6 +1011,10 @@ export function computeWinner(state: GameState): number | null {
 
 export function checkVictory(state: GameState): void {
   if (state.phase !== 'playing') return;
+  if (state.mission) {
+    checkMission(state);
+    return;
+  }
   const alive = state.players.filter(
     (p) => p.wizardId !== null && state.units.some((u) => u.id === p.wizardId && u.alive),
   );
@@ -687,6 +1026,7 @@ export function checkVictory(state: GameState): void {
 }
 
 function handleDeath(state: GameState, victim: Unit, _killer: Unit | null): void {
+  recordMissionKill(state, victim);
   if (victim.kind === 'wizard') {
     const p = playerOf(state, victim.owner);
     if (p) p.wizardId = null;
@@ -745,7 +1085,7 @@ export function reachableTiles(state: GameState, unit: Unit): Map<number, Reacha
   if (!unit.alive) return result;
   const startKey = unit.y * state.width + unit.x;
   result.set(startKey, { x: unit.x, y: unit.y, cost: 0, stamina: 0, prev: null });
-  if (unit.engaged) return result;
+  if (unit.engaged || isStunned(unit)) return result;
 
   const best = new Map<number, Reachable>();
   best.set(startKey, { x: unit.x, y: unit.y, cost: 0, stamina: 0, prev: null });
@@ -817,13 +1157,13 @@ function tryExitPortal(state: GameState, unit: Unit): void {
  */
 export function refreshEngagement(state: GameState, unit: Unit): void {
   if (!unit.alive) return;
-  if (unit.invisible) {
+  if (unit.invisible || isStunned(unit)) {
     unit.engaged = false;
     return;
   }
   let engaged = false;
   for (const e of state.units) {
-    if (!e.alive || e.owner === unit.owner || e.invisible) continue;
+    if (!e.alive || e.owner === unit.owner || e.invisible || isStunned(e)) continue;
     if (e.flying !== unit.flying) continue;
     if (distance(state.width, state.height, unit.x, unit.y, e.x, e.y) < 4) {
       engaged = true;
@@ -838,6 +1178,7 @@ export function moveUnit(state: GameState, unitId: number, tx: number, ty: numbe
   const unit = findUnit(state, unitId);
   if (!unit || !unit.alive) return fail('Юнит не найден.');
   if (unit.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  if (isStunned(unit)) return fail('Юнит без сознания.');
   return moveUnitCore(state, unit, tx, ty);
 }
 
@@ -886,6 +1227,9 @@ function moveUnitCore(state: GameState, unit: Unit, tx: number, ty: number): Act
   }
   refreshEngagement(state, unit);
   markExplored(state, unit.owner);
+  if (state.mission && unit.owner === 1 && unit.kind === 'wizard') {
+    triggerDialogues(state, { kind: 'cell', x: tx, y: ty });
+  }
   if (onPortal(state, tx, ty)) {
     tryExitPortal(state, unit);
     checkVictory(state);
@@ -904,6 +1248,7 @@ export function melee(state: GameState, attackerId: number, targetId: number): A
   if (!attacker || !target || !attacker.alive || !target.alive) return fail('Цель недоступна.');
   if (attacker.owner !== state.currentPlayer) return fail('Не ваш ход.');
   if (attacker.owner === target.owner) return fail('Нельзя атаковать союзника.');
+  if (isStunned(attacker)) return fail('Юнит без сознания.');
   const D = distance(state.width, state.height, attacker.x, attacker.y, target.x, target.y);
   if (D >= 4) return fail('Цель не в соседней клетке.');
   if (attacker.ap < 8) return fail('Не хватает AP.');
@@ -946,6 +1291,38 @@ function meleeCore(state: GameState, attacker: Unit, target: Unit): ActionResult
       awardKill(state, attacker, target);
     }
   }
+  checkVictory(state);
+  return ok();
+}
+
+/** Turns a knocked-out target stays unconscious (decremented on its owner's turns). */
+export const SUBDUE_TURNS = 3;
+
+/**
+ * Non-lethal melee: knock an adjacent hostile or neutral unit unconscious
+ * (8 AP + 8 stamina). The target skips its turns, takes no damage, does not
+ * count as killed for no_kill objectives and gives no victory points.
+ */
+export function subdue(state: GameState, attackerId: number, targetId: number): ActionResult {
+  if (state.phase !== 'playing') return fail('Игра окончена.');
+  const attacker = findUnit(state, attackerId);
+  const target = findUnit(state, targetId);
+  if (!attacker || !target || !attacker.alive || !target.alive) return fail('Цель недоступна.');
+  if (attacker.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  if (attacker.owner === target.owner) return fail('Это союзник.');
+  if (isStunned(attacker)) return fail('Юнит без сознания.');
+  if (isStunned(target)) return fail('Цель уже без сознания.');
+  const D = distance(state.width, state.height, attacker.x, attacker.y, target.x, target.y);
+  if (D >= 4) return fail('Цель не в соседней клетке.');
+  if (attacker.ap < 8) return fail('Не хватает AP.');
+  if (attacker.stamina < 8) return fail('Не хватает выносливости.');
+  attacker.ap -= 8;
+  attacker.stamina -= 8;
+  target.stunTurns = SUBDUE_TURNS;
+  target.engaged = false;
+  emit(state, { type: 'stun', unitId: target.id });
+  if (attacker.alive) refreshEngagement(state, attacker);
+  log(state, `${attacker.name} оглушает ${target.name}: тот без сознания.`, 'combat');
   checkVictory(state);
   return ok();
 }
@@ -993,6 +1370,10 @@ export function pickUp(state: GameState, unitId: number): ActionResult {
   unit.ap -= 8;
   if (unit.itemInUse < 0 && def.usable) unit.itemInUse = unit.items.length - 1;
   log(state, `${unit.name} подбирает: ${def.name}.`, 'info');
+  if (state.mission && unit.owner === 1) {
+    state.mission.collected.push(item.defId);
+    checkMission(state);
+  }
   return ok();
 }
 
@@ -1345,6 +1726,7 @@ export function castSpell(
   if (!caster || !caster.alive) return fail('Юнит не найден.');
   if (caster.owner !== state.currentPlayer) return fail('Не ваш ход.');
   if (caster.kind !== 'wizard') return fail('Заклинания доступны только волшебникам.');
+  if (isStunned(caster)) return fail('Волшебник без сознания.');
   const spell = SPELLS[spellId];
   if (!spell) return fail('Неизвестное заклинание.');
   const idx = SPELL_IDS.indexOf(spellId);
@@ -1801,6 +2183,7 @@ export function aiTakeTurn(state: GameState): void {
   const units = state.units.filter((u) => u.alive && u.owner === pid);
   for (const unit of units) {
     if (!unit.alive) continue;
+    if (isStunned(unit)) continue;
     // Once the portal is open, the AI wizard heads for it and leaves.
     if (unit.kind === 'wizard' && state.portal && state.portal.active) {
       const portal = state.portal;
@@ -1969,6 +2352,9 @@ export function neutralTakeTurn(state: GameState): void {
 
   for (const unit of neutrals) {
     if (!unit.alive || state.phase !== 'playing') continue;
+    if (isStunned(unit)) continue;
+    // Peaceful mission NPCs (monks, civilians, envoys) never attack.
+    if (unit.tag && ['monk', 'civilian', 'envoy', 'ambassador'].includes(unit.tag)) continue;
     const first = nearestVisibleTarget(state, unit);
     if (!first) continue;
 

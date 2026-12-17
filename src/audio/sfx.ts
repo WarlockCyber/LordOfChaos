@@ -335,6 +335,9 @@ class SoundEngine {
         case 'death':
           this.play('death');
           break;
+        case 'stun':
+          this.play('hit');
+          break;
         case 'spell':
           this.playSpell(ev.spellId);
           break;

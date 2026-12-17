@@ -1423,6 +1423,10 @@ export class ThreeRenderer implements GameView {
           }
           break;
         }
+        case 'stun': {
+          this.spawnHitFx(ev.unitId, 0x9fb0ff, false);
+          break;
+        }
         case 'spell': {
           const view = this.unitViews.get(ev.unitId);
           if (view) this.playOneShot(view, 'cast', now);

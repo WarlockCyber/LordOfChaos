@@ -11,6 +11,8 @@
 // Files exported from the UI use the same envelope, so import accepts both a
 // downloaded file and a string from localStorage.
 import { SCENARIOS, getScenario } from './scenarios';
+import { getMission } from './missions';
+import { MISSIONS } from './missions';
 import type { GameState, TerrainId } from './types';
 import { TERRAIN } from './terrain';
 
@@ -69,11 +71,37 @@ function validateState(raw: unknown): { ok: true; state: GameState } | { ok: fal
   if (!isRecord(raw)) return { ok: false, error: 'Сохранение не содержит состояния игры.' };
   const scenarioId = raw.scenarioId;
   const custom = isRecord(raw.customScenario) ? raw.customScenario : null;
+  const missionRaw = isRecord(raw.mission) ? raw.mission : null;
+  const isMissionId = typeof scenarioId === 'string' && MISSIONS.some((m) => m.id === scenarioId);
   if (
     typeof scenarioId !== 'string' ||
-    (!SCENARIOS.some((s) => s.id === scenarioId) && !custom)
+    (!SCENARIOS.some((s) => s.id === scenarioId) && !custom && !isMissionId)
   ) {
     return { ok: false, error: 'Неизвестный сценарий в сохранении.' };
+  }
+  if (missionRaw) {
+    const mid = missionRaw.missionId;
+    if (typeof mid !== 'string' || !MISSIONS.some((m) => m.id === mid)) {
+      return { ok: false, error: 'Неизвестная миссия в сохранении.' };
+    }
+    if (missionRaw.status !== 'playing' && missionRaw.status !== 'won' && missionRaw.status !== 'lost') {
+      return { ok: false, error: 'Повреждённый статус миссии.' };
+    }
+    if (
+      !Array.isArray(missionRaw.flags) ||
+      !Array.isArray(missionRaw.collected) ||
+      !Array.isArray(missionRaw.killedTags) ||
+      !Array.isArray(missionRaw.dialogueQueue) ||
+      !Array.isArray(missionRaw.seenDialogues)
+    ) {
+      return { ok: false, error: 'Повреждённые данные миссии.' };
+    }
+    if (missionRaw.alert !== undefined && !isFiniteNumber(missionRaw.alert)) {
+      return { ok: false, error: 'Повреждённый уровень тревоги.' };
+    }
+  } else if (isMissionId) {
+    // Mission scenario without mission state cannot be evaluated.
+    return { ok: false, error: 'В сохранении миссии нет данных миссии.' };
   }
   if (custom) {
     if (
@@ -128,6 +156,8 @@ function validateState(raw: unknown): { ok: true; state: GameState } | { ok: fal
   const state = raw as unknown as GameState;
   // Normalise optional / transient fields.
   state.events = [];
+  state.mission = state.mission ?? null;
+  if (state.mission && typeof state.mission.alert !== 'number') state.mission.alert = 0;
   // Map memory did not exist in older saves: start it empty (the renderer
   // fills the currently visible area on the next draw).
   const totalCells = state.width * state.height;
@@ -145,7 +175,9 @@ function validateState(raw: unknown): { ok: true; state: GameState } | { ok: fal
   state.magicEye = state.magicEye ?? null;
   state.portal = state.portal ?? null;
   state.selectedUnitId = state.selectedUnitId ?? null;
-  const sc = state.customScenario ?? getScenario(state.scenarioId);
+  const sc =
+    state.customScenario ??
+    (state.mission ? { portalBase: getMission(state.mission.missionId).portalBase, portalDuration: getMission(state.mission.missionId).portalDuration } : getScenario(state.scenarioId));
   if (!isFiniteNumber(state.portalAppearTurn)) state.portalAppearTurn = sc.portalBase + 1;
   if (!isFiniteNumber(state.portalDuration)) state.portalDuration = sc.portalDuration;
   return { ok: true, state };
@@ -172,10 +204,12 @@ export function parseSave(text: string): ParseResult {
 }
 
 export function saveMeta(payload: SavePayload): SaveMeta {
-  const sc = payload.state.customScenario ?? SCENARIOS.find((s) => s.id === payload.state.scenarioId);
+  const st = payload.state;
+  const mission = st.mission ? MISSIONS.find((m) => m.id === st.mission!.missionId) : undefined;
+  const sc = st.customScenario ?? SCENARIOS.find((s) => s.id === st.scenarioId);
   return {
-    scenarioId: payload.state.scenarioId,
-    scenarioName: sc?.name ?? payload.state.scenarioId,
+    scenarioId: st.scenarioId,
+    scenarioName: mission ? `Миссия ${mission.order}. ${mission.title}` : sc?.name ?? st.scenarioId,
     turn: payload.state.turn,
     savedAt: payload.savedAt,
     viewMode: payload.viewMode,

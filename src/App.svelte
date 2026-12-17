@@ -20,7 +20,28 @@
     canUseCauldron,
     brewPotion,
     transmuteItem,
+    inspectMission,
+    activeDialogue,
+    chooseDialogue,
+    subdue,
+    isStunned,
   } from './core/state';
+  import { MISSIONS, getMission } from './core/missions';
+  import {
+    FRAGMENT_LABELS,
+    STORY_ENDINGS,
+    clearStory,
+    createStory,
+    currentStoryMission,
+    isStoryComplete,
+    readStory,
+    recordStoryMission,
+    writeStory,
+    downloadStory,
+    parseStoryFile,
+    type StoryEnding,
+    type StoryState,
+  } from './core/story';
   import { ALCHEMY_RECIPES, ALCHEMY_AP, alchemyManaFor } from './core/alchemy';
   import type { GameState } from './core/types';
   import { hasFlag } from './core/creatures';
@@ -95,6 +116,7 @@
   let seed = $state(20261217);
   let selectedUnitId = $state<number | null>(null);
   let pendingSpell = $state<string | null>(null);
+  let pendingSubdue = $state(false);
   let message = $state('');
   let busy = $state(false);
   let hostEl = $state<HTMLDivElement | undefined>(undefined);
@@ -105,8 +127,15 @@
   // Campaign runs (persisted in localStorage): same wizard across scenarios.
   let campaign = $state<CampaignState | null>(readCampaign());
   let campaignMode = $state(false);
+  // Which wizard the designer panel edits: a normal scenario, the 3-scenario
+  // campaign or the story campaign wizard.
+  let designerTarget = $state<'scenario' | 'campaign' | 'story'>('scenario');
   let campaignOutcome = $state<FinishOutcome | null>(null);
   let campaignMsg = $state('');
+  let story = $state<StoryState | null>(readStory());
+  let storyMsg = $state('');
+  let storyEnding = $state<StoryEnding | null>(null);
+  let storyOutcome = $state<{ won: boolean; nextMissionId: string | null; ending?: string } | null>(null);
   // Map editor.
   let editorRows = $state<string[]>(createEmptyMap('g'));
   let editorBrush = $state('g');
@@ -115,7 +144,23 @@
   let editorCanvas = $state<HTMLCanvasElement | undefined>(undefined);
   let customScenario = $state<ReturnType<typeof scenarioFromRows> | null>(null);
   // The design edited in the menu: campaign wizard while campaign mode is on.
-  let activeDesign = $derived(campaignMode && campaign ? campaign.design : design);
+  let activeDesign = $derived(
+    designerTarget === 'story' && story
+      ? story.design
+      : designerTarget === 'campaign' && campaign
+        ? campaign.design
+        : design,
+  );
+  let designerTargetLabel = $derived(
+    designerTarget === 'story'
+      ? 'сюжетная кампания'
+      : designerTarget === 'campaign'
+        ? 'кампания'
+        : 'сценарий',
+  );
+  let missionProgress = $derived(game && game.mission ? inspectMission(game) : null);
+  let dialogue = $derived(game && game.mission ? activeDialogue(game) : null);
+  let storyMission = $derived(story ? currentStoryMission(story) : null);
   let campaignNextName = $derived.by(() => {
     if (!campaign) return '';
     const id = nextCampaignScenario(campaign) ?? currentScenarioId(campaign);
@@ -286,6 +331,16 @@
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     if (screen !== 'game' || !game) return;
+    if (dialogue) {
+      if (e.key >= '1' && e.key <= '9') {
+        const idx = Number(e.key) - 1;
+        if (idx < dialogue.choices.length) {
+          e.preventDefault();
+          onDialogueChoice(idx);
+        }
+      }
+      return;
+    }
     if (e.key === 'Tab') {
       e.preventDefault();
       if (viewMode === 'iso' && renderer?.rotateView) {
@@ -303,6 +358,10 @@
       onEndTurn();
     } else if (e.key === 'Escape' && showCauldron) {
       closeCauldron();
+    } else if (e.key === 'Escape' && pendingSubdue) {
+      pendingSubdue = false;
+      message = '';
+      draw();
     } else if (e.key === 'Escape' && pendingSpell) {
       pendingSpell = null;
       message = '';
@@ -375,6 +434,7 @@
     playersCount = Math.max(1, s.players.filter((p) => !p.isAI).length);
     selectedUnitId = defaultSelected(s);
     pendingSpell = null;
+    pendingSubdue = false;
     message = '';
     saveMessage = '';
     busy = false;
@@ -451,8 +511,21 @@
     const reader = new FileReader();
     reader.onload = () => {
       input.value = '';
-      const res = parseSave(String(reader.result ?? ''));
+      const text = String(reader.result ?? '');
+      const res = parseSave(text);
       if (!res.ok) {
+        // Maybe it is an exported story campaign progress file.
+        const storyRes = parseStoryFile(text);
+        if (storyRes.ok) {
+          story = storyRes.story;
+          storyMsg = 'Прогресс сюжетной кампании загружен из файла.';
+          storyOutcome = null;
+          storyEnding = story.ending ? STORY_ENDINGS[story.ending] : null;
+          writeStory(story);
+          sfx.unlock();
+          sfx.play('pickup');
+          return;
+        }
         saveMessage = res.error;
         sfx.play('error');
         return;
@@ -496,6 +569,7 @@
 
   function startGame(): void {
     const count = Math.min(playersCount, scenario.maxPlayers);
+    if (!campaignMode) designerTarget = 'scenario';
     const useDesign = campaignMode && campaign ? campaign.design : design;
     const s = createGame(scenario.id, seed, { players: count, design: useDesign });
     if (campaignMode && campaign) writeCampaign(campaign);
@@ -508,12 +582,14 @@
 
   function designEdit(fn: () => void): void {
     fn();
-    if (campaignMode) persistCampaign();
+    if (designerTarget === 'story' && story) writeStory(story);
+    else if (designerTarget === 'campaign' && campaign) persistCampaign();
   }
 
   function startNewCampaign(): void {
     campaign = createCampaign(presetDesign());
     campaignMode = true;
+    designerTarget = 'campaign';
     campaignMsg = '';
     scenarioId = currentScenarioId(campaign);
     playersCount = 1;
@@ -524,6 +600,7 @@
   function continueCampaign(): void {
     if (!campaign) return;
     campaignMode = true;
+    designerTarget = 'campaign';
     const nextId = nextCampaignScenario(campaign) ?? currentScenarioId(campaign);
     scenarioId = nextId;
     const idx = SCENARIOS.findIndex((sc) => sc.id === nextId);
@@ -548,6 +625,51 @@
     campaignOutcome = finishCampaignScenario(campaign, game);
     writeCampaign(campaign);
     sfx.play('victory');
+  }
+
+  function startNewStory(): void {
+    designerTarget = 'story';
+    story = createStory(presetDesign());
+    storyMsg = '';
+    storyEnding = null;
+    storyOutcome = null;
+    writeStory(story);
+    startStoryMission(currentStoryMission(story).id);
+  }
+
+  function continueStory(): void {
+    if (!story) return;
+    designerTarget = 'story';
+    startStoryMission(currentStoryMission(story).id);
+  }
+
+  function resetStory(): void {
+    clearStory();
+    story = null;
+    storyMsg = '';
+    storyEnding = null;
+    storyOutcome = null;
+    storyMsg = 'Сюжетная кампания сброшена.';
+  }
+
+  function startStoryMission(id: string): void {
+    if (!story) return;
+    const idx = MISSIONS.findIndex((m) => m.id === id);
+    if (idx >= 0) story.missionIndex = idx;
+    writeStory(story);
+    storyOutcome = null;
+    storyEnding = null;
+    const s = createGame(id, seed + idx * 7919, { players: 1, design: story.design, missionId: id });
+    beginGame(s);
+  }
+
+  function claimStoryOutcome(): void {
+    if (!story || !game || !game.mission || storyOutcome) return;
+    const res = recordStoryMission(story, game);
+    storyOutcome = { won: res.won, nextMissionId: res.nextMissionId, ending: res.ending };
+    if (res.ending) storyEnding = STORY_ENDINGS[res.ending];
+    writeStory(story);
+    sfx.play(res.won ? 'victory' : 'error');
   }
 
   function startNextCampaignScenario(): void {
@@ -757,6 +879,27 @@
   function handleTileClick(tx: number, ty: number): void {
     if (!game || !isHumanTurn) return;
     const sel = selectedUnit;
+    if (pendingSubdue && sel) {
+      const victim = game.units.find((u) => u.alive && u.x === tx && u.y === ty);
+      if (victim && victim.owner !== game.currentPlayer) {
+        const res = subdue(game, sel.id, victim.id);
+        if (res.ok) {
+          pendingSubdue = false;
+          message = '';
+          sfx.play('hit');
+          afterAction();
+        } else {
+          message = res.message ?? 'Не удалось оглушить.';
+          sfx.play('error');
+          draw();
+        }
+        return;
+      }
+      pendingSubdue = false;
+      message = '';
+      draw();
+      return;
+    }
     if (pendingSpell && sel && sel.kind === 'wizard') {
       const res = castSpell(game, sel.id, pendingSpell, tx, ty);
       if (res.ok) {
@@ -957,12 +1100,30 @@
     return parts.join(' · ');
   }
 
+  function onDialogueChoice(i: number): void {
+    if (!game || !dialogue) return;
+    const res = chooseDialogue(game, i);
+    sfx.play(res.ok ? 'click' : 'error');
+    if (res.ok) afterAction();
+    else draw();
+  }
+
+  function toggleSubdue(): void {
+    if (!game || !selectedUnit || !isHumanTurn) return;
+    pendingSpell = null;
+    pendingSubdue = !pendingSubdue;
+    message = pendingSubdue ? 'Оглушить (8 AP): выберите соседнюю цель.' : '';
+    sfx.play('click');
+    draw();
+  }
+
   function selectAlly(unitId: number): void {
     if (!game) return;
     if (pendingSpell) {
       pendingSpell = null;
       message = '';
     }
+    pendingSubdue = false;
     selectedUnitId = unitId;
     sfx.play('click');
     draw();
@@ -1091,9 +1252,54 @@
         {#if campaignMsg}<span class="save-msg">{campaignMsg}</span>{/if}
       </section>
 
+      <section class="scroll-panel campaign-panel story-panel">
+        <h3 class="scroll-title">Сюжетная кампания «Северная Корна»</h3>
+        {#if story && storyMission}
+          <p class="campaign-status">
+            Пройдено миссий: <b>{story.completed.length} / {MISSIONS.length}</b> · бюджет волшебника: <b>{designBudget(story.design)} XP</b> · флаги: <b>{story.flags.length}</b>
+            {#if isStoryComplete(story)}<br /><b>Кампания пройдена!</b>{/if}
+          </p>
+          <p class="campaign-status">
+            Текущая миссия: <b>Миссия {storyMission.order}. {storyMission.title}</b> — {storyMission.situation}
+          </p>
+          <div class="campaign-actions">
+            <button class="continue-btn" onclick={continueStory}>Продолжить сюжетную кампанию</button>
+            <button class="continue-btn" onclick={() => { if (story) downloadStory(story); storyMsg = 'Файл прогресса кампании скачан.'; sfx.play('save'); }}>Экспорт прогресса</button>
+            <button class="continue-btn" onclick={importClick}>Импорт прогресса из файла…</button>
+            <button class="continue-btn" onclick={startNewStory}>Начать сюжетную кампанию заново</button>
+            <button class="continue-btn" onclick={resetStory}>Сбросить</button>
+          </div>
+          {#if story.flags.length > 0}
+            <details class="fragment-journal">
+              <summary>Журнал фрагментов и решений ({story.flags.length})</summary>
+              <ul>
+                {#each story.flags as f}
+                  <li>{FRAGMENT_LABELS[f] ?? f}</li>
+                {/each}
+              </ul>
+            </details>
+          {/if}
+        {:else}
+          <p class="campaign-status">20 миссий в четырёх актах: один волшебник, сюжетные цели, флаги решений и четыре концовки. Сюжет — по документу <code>docs/suget.md</code>.</p>
+          <div class="campaign-actions">
+            <button class="continue-btn" onclick={startNewStory}>Начать сюжетную кампанию</button>
+          </div>
+        {/if}
+        {#if storyMsg}<span class="save-msg">{storyMsg}</span>{/if}
+      </section>
+
       <section class="scroll-panel designer">
+        <div class="designer-target-row">
+          <label>Волшебник:
+            <select bind:value={designerTarget}>
+              <option value="scenario">Обычный сценарий</option>
+              <option value="campaign" disabled={!campaign}>Кампания (3 сценария)</option>
+              <option value="story" disabled={!story}>Сюжетная кампания</option>
+            </select>
+          </label>
+        </div>
         <button class="designer-toggle" onclick={() => (showDesigner = !showDesigner)}>
-          Дизайнер волшебника{campaignMode ? ' (кампания)' : ''} {showDesigner ? '▾' : '▸'} · осталось XP: {designRemaining(activeDesign)} / {designBudget(activeDesign)}
+          Дизайнер волшебника ({designerTargetLabel}) {showDesigner ? '▾' : '▸'} · осталось XP: {designRemaining(activeDesign)} / {designBudget(activeDesign)}
         </button>
         {#if showDesigner}
           <div class="design-stats">
@@ -1185,13 +1391,54 @@
       <div class="map" role="application" tabindex="0" bind:this={hostEl} onclick={onCanvasClick} onkeydown={(e) => { if (e.key === 'Escape' && pendingSpell) { pendingSpell = null; message = ''; draw(); } }}></div>
       {#if game.phase === 'gameOver'}
         <div class="gameover">
-          <h2>Сценарий завершён</h2>
-          <p>Победитель: {game.players.find((p) => p.id === game!.winner)?.name ?? '—'}</p>
-          <ul>
-            {#each game.players as p}
-              <li>{p.name}: {p.score} очков{p.exited ? ' (ушёл через портал)' : ''}</li>
-            {/each}
-          </ul>
+          {#if game.mission}
+            {@const mdef = getMission(game.mission.missionId)}
+            <h2>{game.mission.status === 'won' ? 'Миссия выполнена' : 'Миссия провалена'}</h2>
+            <p><b>Миссия {mdef.order}. {mdef.title}</b></p>
+            {#if game.mission.status === 'lost' && game.mission.failReason}
+              <p class="mission-fail">{game.mission.failReason}</p>
+            {/if}
+            {#if missionProgress}
+              <ul class="mission-objectives">
+                {#each missionProgress.objectives as obj}
+                  <li class:done={obj.done} class:optional={obj.optional}>
+                    {obj.done ? '✓' : '○'} {obj.desc}{#if obj.optional} <small>(необязательно)</small>{/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            {#if story && !storyOutcome}
+              <button class="primary" onclick={claimStoryOutcome}>Принять итог миссии</button>
+            {:else if storyOutcome}
+              {#if storyOutcome.won}
+                <p>Награда: +{mdef.xp} XP волшебнику кампании.</p>
+              {:else}
+                <p>Миссию можно повторить.</p>
+              {/if}
+              {#if storyEnding}
+                <div class="story-ending">
+                  <h3>Концовка: {storyEnding.title}</h3>
+                  <p>{storyEnding.text}</p>
+                </div>
+              {/if}
+              {#if storyOutcome.won && storyOutcome.nextMissionId}
+                <button class="primary" onclick={() => startStoryMission(storyOutcome!.nextMissionId!)}>Следующая миссия</button>
+              {:else if !storyOutcome.won}
+                <button class="primary" onclick={() => startStoryMission(game!.mission!.missionId)}>Повторить миссию</button>
+              {/if}
+              {#if storyOutcome.won && !storyOutcome.nextMissionId}
+                <p><b>Сюжетная кампания пройдена!</b></p>
+              {/if}
+            {/if}
+          {:else}
+            <h2>Сценарий завершён</h2>
+            <p>Победитель: {game.players.find((p) => p.id === game!.winner)?.name ?? '—'}</p>
+            <ul>
+              {#each game.players as p}
+                <li>{p.name}: {p.score} очков{p.exited ? ' (ушёл через портал)' : ''}</li>
+              {/each}
+            </ul>
+          {/if}
           {#if campaignMode && campaign && game.players.some((p) => p.id === 1)}
             {#if !campaignOutcome}
               <button class="primary" onclick={claimCampaign}>Зачесть сценарий кампании</button>
@@ -1230,6 +1477,35 @@
         {/each}
       </div>
 
+      {#if game.mission}
+        {@const mdef = getMission(game.mission.missionId)}
+        <section class="mission-card">
+          <h3>Миссия {mdef.order}. {mdef.title}</h3>
+          <p class="mission-goal">{mdef.goal}</p>
+          {#if missionProgress}
+            <ul class="mission-objectives">
+              {#each missionProgress.objectives as obj}
+                <li class:done={obj.done} class:optional={obj.optional}>
+                  {obj.done ? '✓' : '○'} {obj.desc}{#if obj.optional} <small>(необяз.)</small>{/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          {#if mdef.turnLimit !== undefined}
+            <p class="mission-limit">Лимит ходов: {game.turn} / {mdef.turnLimit}</p>
+          {/if}
+          {#if mdef.stealth}
+            <p class="mission-stealth">Тревога: {game.mission.alert ?? 0} / {mdef.stealth.maxAlert}</p>
+          {/if}
+          {#if game.mission.collected.length > 0}
+            <p class="mission-journal">Собрано: {game.mission.collected.map((id) => ITEMS[id]?.name ?? id).join(', ')}</p>
+          {/if}
+          {#if game.mission.flags.length > 0}
+            <p class="mission-journal">Решения: {game.mission.flags.map((f) => FRAGMENT_LABELS[f] ?? f).join('; ')}</p>
+          {/if}
+        </section>
+      {/if}
+
       {#if message}
         <div class="message">{message}</div>
       {/if}
@@ -1239,11 +1515,17 @@
         {#if pendingSpell}
           <button onclick={() => { pendingSpell = null; message = ''; draw(); }}>Отменить заклинание</button>
         {/if}
+        {#if selectedUnit && isHumanTurn && selectedUnit.owner === game.currentPlayer && !isStunned(selectedUnit)}
+          <button class:active-mode={pendingSubdue} onclick={toggleSubdue} title="Нелетальный удар по соседнему юниту (8 AP + 8 выносливости)">
+            {pendingSubdue ? 'Отменить оглушение' : 'Оглушить (8 AP)'}
+          </button>
+        {/if}
         <button onclick={saveManual} disabled={busy} title="Сохранить в ручной слот">Сохранить</button>
         <button onclick={loadManualSave} disabled={busy} title={manualInfo ? `${manualInfo.scenarioName}, раунд ${manualInfo.turn}` : 'Ручное сохранение не найдено'}>Загрузить</button>
         <button onclick={exportSave} disabled={busy} title="Скачать сохранение файлом">Экспорт</button>
         <button onclick={toggleViewMode} title="Переключить 3D/2D (клавиша V)">Вид: {viewMode === 'iso' ? '3D' : '2D'}</button>
         <button onclick={toggleSound} title="Звук вкл/выкл">{muted ? '♪ выкл' : '♪ вкл'}</button>
+        <button onclick={() => { if (game && game.phase === 'playing') persistAuto(); backToMenu(); }} title="Сохранить и выйти в меню">В меню</button>
       </div>
       {#if saveMessage}
         <div class="save-note">{saveMessage}</div>
@@ -1268,6 +1550,7 @@
                     {#if a.flying}<span class="ally-tag">✈</span>{/if}
                     {#if a.engaged}<span class="ally-tag engaged">⚔</span>{/if}
                     {#if a.invisible}<span class="ally-tag">◌</span>{/if}
+                    {#if isStunned(a)}<span class="ally-tag engaged">zZ</span>{/if}
                   </span>
                   <span class="ally-bars">
                     <span class="ally-bar con"><span style={`width:${ratio * 100}%`}></span></span>
@@ -1289,6 +1572,7 @@
             {#if selectedUnit.flying} · в воздухе{/if}
             {#if selectedUnit.engaged} · в бою{/if}
             {#if selectedUnit.riding != null} · верхом{/if}
+            {#if isStunned(selectedUnit)} · без сознания ({selectedUnit.stunTurns}){/if}
           </h3>
           <div class="statgrid">
             <span>AP</span><b>{selectedUnit.ap}</b>
@@ -1394,6 +1678,31 @@
         {/each}
       </section>
     </aside>
+
+    {#if dialogue}
+      <div class="cauldron-overlay dialogue-overlay">
+        <div class="cauldron-modal dialogue-modal" role="dialog" aria-modal="true" aria-label="Диалог">
+          <header class="cauldron-head">
+            <div>
+              <h2>Диалог</h2>
+              <p class="cauldron-sub">{dialogue.speaker}</p>
+            </div>
+          </header>
+          <p class="dialogue-text">{dialogue.text}</p>
+          <div class="dialogue-choices">
+            {#each dialogue.choices as ch, i}
+              <button class="continue-btn dialogue-choice" onclick={() => onDialogueChoice(i)}>
+                <span class="dialogue-key">{i + 1}</span>
+                {ch.text}
+              </button>
+            {/each}
+          </div>
+          {#if game.mission?.lastReply}
+            <p class="dialogue-reply">{game.mission.lastReply}</p>
+          {/if}
+        </div>
+      </div>
+    {/if}
 
     {#if showCauldron && selectedUnit}
       <div class="cauldron-overlay">
@@ -1666,6 +1975,9 @@
   .menu .save-msg { flex-basis: 100%; font-size: .8rem; color: #6a1f10; font-style: italic; }
 
   .menu .designer { margin-top: 34px; }
+  .menu .designer-target-row { display: flex; gap: 10px; margin-bottom: 10px; }
+  .menu .designer-target-row label { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: #5a3c18; }
+  .menu .designer-target-row select { background: rgba(255,248,225,.75); color: #2b1a0b; border: 1px solid #8a642f; border-radius: 5px; padding: 4px 8px; font-family: inherit; font-size: .82rem; }
   .menu .designer-toggle {
     width: 100%; text-align: left; display: flex; align-items: center; gap: 8px;
     background: rgba(90,45,10,.12); color: #4a1e0a; border: 1px dashed rgba(90,45,10,.5);
@@ -1754,6 +2066,33 @@
   .campaign-panel .campaign-status { margin: 0 0 10px; font-size: .88rem; color: #3d2a14; line-height: 1.45; }
   .campaign-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .campaign-reward { color: #ffe27a; margin: 6px 0; }
+  .mission-card { background: #171724; border: 1px solid #24243a; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+  .mission-card h3 { margin: 0 0 4px; font-size: 0.88rem; color: #ffe27a; }
+  .mission-goal { margin: 0 0 6px; font-size: 0.78rem; color: #c8c8dc; }
+  .mission-objectives { list-style: none; margin: 6px 0 0; padding: 0; font-size: 0.78rem; text-align: left; }
+  .mission-objectives li { margin-bottom: 3px; color: #b8b8cc; }
+  .mission-objectives li.done { color: #7fe070; }
+  .mission-objectives li.optional { color: #9a94b8; }
+  .mission-objectives small { color: #7a7a94; }
+  .mission-limit { margin: 6px 0 0; font-size: 0.75rem; color: #ffb070; }
+  .mission-journal { margin: 6px 0 0; font-size: 0.74rem; color: #9a94b8; }
+  .mission-stealth { margin: 6px 0 0; font-size: 0.75rem; color: #ffb070; }
+  .mission-fail { color: #ff8a8a; }
+  .actions button.active-mode { outline: 2px solid #ffd040; background: #2e2a1e; }
+  .story-ending { max-width: 520px; background: #1c1830; border: 1px solid #5a44a0; border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
+  .story-ending h3 { margin: 0 0 6px; color: #e0b8ff; font-size: 1rem; }
+  .story-ending p { margin: 0; font-size: 0.85rem; color: #d8c8ff; }
+  .dialogue-overlay { z-index: 50; }
+  .dialogue-modal { border-color: #c9972e; box-shadow: 0 0 40px rgba(255, 190, 70, 0.35), 0 18px 50px rgba(0,0,0,0.7); }
+  .dialogue-text { margin: 0 0 12px; font-size: 0.92rem; line-height: 1.5; color: #efe3c4; white-space: pre-line; }
+  .dialogue-choices { display: flex; flex-direction: column; gap: 6px; }
+  .dialogue-choice { display: flex; align-items: center; gap: 8px; text-align: left; }
+  .dialogue-key { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 4px; background: #3a2a10; color: #ffd040; font-size: 0.75rem; flex-shrink: 0; }
+  .dialogue-reply { margin: 10px 0 0; font-size: 0.8rem; color: #9fd0a8; font-style: italic; }
+  .fragment-journal { margin-top: 10px; font-size: .82rem; color: #3d2a14; }
+  .fragment-journal summary { cursor: pointer; color: #5a1e0a; font-weight: 700; }
+  .fragment-journal ul { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 22px; }
+  .fragment-journal li { margin-bottom: 3px; break-inside: avoid; }
   .editor-screen { min-height: 100%; background: #0f0f18; color: #e6e6ee; padding: 18px 24px; box-sizing: border-box; }
   .editor-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
   .editor-head h1 { margin: 0; font-size: 1.3rem; color: #ffd040; }

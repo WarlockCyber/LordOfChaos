@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, endTurn, moveUnit, mountUnit, dismountUnit, useItem, castSpell, aiTakeTurn, startPlayerTurn, neutralTakeTurn, brewPotion, transmuteItem, canUseCauldron, isNearCauldron } from '../src/core/state';
+import { createGame, endTurn, moveUnit, mountUnit, dismountUnit, useItem, castSpell, aiTakeTurn, startPlayerTurn, neutralTakeTurn, brewPotion, transmuteItem, canUseCauldron, isNearCauldron, pickUp, checkVictory, chooseDialogue, activeDialogue, subdue, isStunned, SUBDUE_TURNS, inspectMission, updateStealth } from '../src/core/state';
 import { CREATURES } from '../src/core/creatures';
 import { SPELL_IDS } from '../src/core/spells';
 import { combatParts, defenceParts } from '../src/core/combat';
@@ -19,6 +19,10 @@ import { createEmptyMap, setCell, validateMapRows, textToMap, mapToText, scenari
 import { createReplay, runReplay, createRecorder, recordAndApply, stateFingerprint } from '../src/core/replay';
 import { exploredTiles, markExplored, visibleTiles, visibleUnits } from '../src/core/visibility';
 import { parseSave } from '../src/core/save';
+import { MISSIONS, validateMissions, getMission } from '../src/core/missions';
+import { DIALOGUES, validateDialogues } from '../src/core/dialogues';
+import { createStory, recordStoryMission, determineEnding, serializeStory, parseStory, parseStoryFile } from '../src/core/story';
+import { UNIT_MODELS, ITEM_MODELS } from '../src/render/models';
 
 function spawn(s: GameState, defId: string, owner: number, x: number, y: number): Unit {
   const def = CREATURES[defId];
@@ -525,5 +529,397 @@ describe('fog of war memory', () => {
       const after = exploredTiles(res.save.state, 1);
       for (const idx of before) expect(after.has(idx)).toBe(true);
     }
+  });
+});
+
+
+describe('story campaign content', () => {
+  it('defines the campaign creatures and maps them to models', () => {
+    const ids = [
+      'wolf', 'orc', 'orc_chief', 'goblin_shaman', 'skeleton', 'skeleton_mage', 'wraith',
+      'knight', 'dark_knight', 'mercenary', 'cultist', 'chaos_priest', 'monk', 'spy',
+      'astrologer', 'elemental', 'golem', 'construct', 'ancient_worm', 'avatar',
+      'king_laran', 'civilian',
+    ];
+    for (const id of ids) {
+      expect(CREATURES[id], `creature ${id}`).toBeDefined();
+      expect(UNIT_MODELS[id], `model for ${id}`).toBeDefined();
+    }
+    for (const id of ['book', 'scroll', 'crown', 'crystal']) {
+      expect(UNIT_MODELS[id] || ITEM_MODELS[id], `item model ${id}`).toBeDefined();
+    }
+  });
+});
+
+
+describe('story missions framework', () => {
+  it('validates all 20 mission maps, spawns and items', () => {
+    expect(MISSIONS.length).toBe(20);
+    expect(validateMissions()).toEqual([]);
+  });
+
+  it('builds a mission game with enemies, items and mission state', () => {
+    const m = getMission('m01_first_errand');
+    const s = createGame(m.id, 5, { players: 1, missionId: m.id });
+    expect(s.scenarioId).toBe(m.id);
+    expect(s.mission?.missionId).toBe(m.id);
+    expect(s.mission?.status).toBe('playing');
+    expect(s.players.length).toBe(2);
+    expect(s.players[1].isAI).toBe(true);
+    expect(s.units.filter((u) => u.owner === 2 && u.alive).length).toBe(m.spawns.length);
+    expect(s.units.some((u) => u.tag === 'boss')).toBe(true);
+    expect(s.droppedItems.some((it) => it.defId === 'book')).toBe(true);
+  });
+
+  it('wins when all required objectives are complete', () => {
+    const s = createGame('m01_first_errand', 5, { players: 1, missionId: 'm01_first_errand' });
+    // The mission opens with a dialogue: the win is deferred until answered.
+    expect(activeDialogue(s)).not.toBeNull();
+    chooseDialogue(s, 0);
+    for (const u of s.units) if (u.owner === 2) u.alive = false;
+    checkVictory(s);
+    expect(s.phase).toBe('gameOver');
+    expect(s.winner).toBe(1);
+    expect(s.mission?.status).toBe('won');
+  });
+
+  it('collects mission items on pickup', () => {
+    const s = createGame('m03_hill_vault', 5, { players: 1, missionId: 'm03_hill_vault' });
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    w.x = 17;
+    w.y = 12;
+    w.ap = 34;
+    const res = pickUp(s, w.id);
+    expect(res.ok).toBe(true);
+    expect(s.mission?.collected).toContain('crown');
+    expect(s.mission?.status).toBe('won');
+  });
+
+  it('loses the mission when the wizard dies', () => {
+    const s = createGame('m01_first_errand', 5, { players: 1, missionId: 'm01_first_errand' });
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    w.alive = false;
+    checkVictory(s);
+    expect(s.phase).toBe('gameOver');
+    expect(s.mission?.status).toBe('lost');
+  });
+
+  it('fails a no_kill mission when a protected monk dies', () => {
+    const s = createGame('m07_monastery', 5, { players: 1, missionId: 'm07_monastery' });
+    const monk = s.units.find((u) => u.tag === 'monk')!;
+    monk.alive = false;
+    s.mission!.killedTags.push('monk');
+    checkVictory(s);
+    expect(s.phase).toBe('gameOver');
+    expect(s.mission?.status).toBe('lost');
+  });
+
+  it('advances story progress, awards XP and picks an ending', () => {
+    const story = createStory();
+    const m = getMission('m01_first_errand');
+    const s = createGame(m.id, 5, { players: 1, missionId: m.id });
+    while (activeDialogue(s)) chooseDialogue(s, 0);
+    for (const u of s.units) if (u.owner === 2) u.alive = false;
+    checkVictory(s);
+    const res = recordStoryMission(story, s);
+    expect(res.won).toBe(true);
+    expect(res.nextMissionId).toBe('m02_lost_convoy');
+    expect(story.completed).toEqual(['m01_first_errand']);
+    expect(story.flags).toContain('m01_book');
+    expect(story.design.budget).toBeGreaterThan(600);
+    const round = parseStory(serializeStory(story));
+    expect(round.ok).toBe(true);
+    if (round.ok) expect(round.story.completed).toEqual(['m01_first_errand']);
+    expect(determineEnding(['m15_library', 'm07_mercy', 'm12_astrologer', 'm14_rebellion', 'm16_allies'])).toBe('banishment');
+    expect(determineEnding(['m15_library', 'm06_grave'])).toBe('sacrifice');
+    expect(determineEnding(['m20_final'])).toBe('new_lord');
+    expect(determineEnding([])).toBe('ashes');
+  });
+});
+
+
+describe('story dialogues and boss phases', () => {
+  it('validates dialogue definitions', () => {
+    expect(DIALOGUES.length).toBeGreaterThan(10);
+    expect(validateDialogues()).toEqual([]);
+  });
+
+  it('shows the mission start dialogue and applies the chosen flag', () => {
+    const s = createGame('m01_first_errand', 5, { players: 1, missionId: 'm01_first_errand' });
+    const d = activeDialogue(s);
+    expect(d?.speaker).toBe('Король Ларан');
+    const res = chooseDialogue(s, 0);
+    expect(res.ok).toBe(true);
+    expect(s.mission?.flags).toContain('m01_king_favor');
+    expect(activeDialogue(s)).toBeNull();
+    expect(s.mission?.lastReply).toContain('Король');
+    // Choosing again without an active dialogue fails.
+    expect(chooseDialogue(s, 0).ok).toBe(false);
+  });
+
+  it('triggers a cell dialogue when the wizard steps onto it', () => {
+    const s = createGame('m06_lost_mage', 5, { players: 1, missionId: 'm06_lost_mage' });
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    s.terrain[17 * s.width + 17] = 'grass';
+    s.terrain[17 * s.width + 18] = 'grass';
+    w.x = 17;
+    w.y = 17;
+    w.ap = 34;
+    expect(moveUnit(s, w.id, 18, 17).ok).toBe(true);
+    const d = activeDialogue(s);
+    expect(d?.id).toBe('d06_diary');
+    chooseDialogue(s, 0);
+    expect(s.mission?.flags).toContain('m06_rite');
+    // Trigger fires only once.
+    w.x = 17;
+    w.y = 17;
+    w.ap = 34;
+    moveUnit(s, w.id, 18, 17);
+    expect(activeDialogue(s)).toBeNull();
+  });
+
+  it('triggers a kill dialogue and the boss second phase in the final mission', () => {
+    const s = createGame('m20_chaos_lord', 5, { players: 1, missionId: 'm20_chaos_lord' });
+    while (activeDialogue(s)) chooseDialogue(s, 0);
+    const boss = s.units.find((u) => u.tag === 'boss')!;
+    const avatarsBefore = s.units.filter((u) => u.defId === 'avatar').length;
+    boss.con = Math.floor(boss.maxCon / 2);
+    checkVictory(s);
+    expect(s.mission?.flags).toContain('boss_phase2');
+    expect(boss.con).toBe(boss.maxCon);
+    expect(s.units.filter((u) => u.defId === 'avatar' && u.alive).length).toBeGreaterThan(avatarsBefore);
+  });
+
+  it('uses the final dialogue choice to pick the ending', () => {
+    // Ending flags from the final dialogue override the passive ending heuristics.
+    const story = createStory();
+    // Pretend the previous 19 missions are already done.
+    story.completed = MISSIONS.filter((m) => m.id !== 'm20_chaos_lord').map((m) => m.id);
+    const s = createGame('m20_chaos_lord', 5, { players: 1, missionId: 'm20_chaos_lord' });
+    while (activeDialogue(s)) chooseDialogue(s, 0);
+    for (const u of s.units) if (u.owner !== 1) u.alive = false;
+    s.mission!.flags.push('ending_new_lord');
+    s.mission!.dialogueQueue = [];
+    checkVictory(s);
+    expect(s.phase).toBe('gameOver');
+    const res = recordStoryMission(story, s);
+    expect(res.ending).toBe('new_lord');
+  });
+});
+
+
+describe('mission saves', () => {
+  it('round-trips a mission game through parseSave', () => {
+    const m = getMission('m01_first_errand');
+    const s = createGame(m.id, 5, { players: 1, missionId: m.id });
+    while (activeDialogue(s)) chooseDialogue(s, 0);
+    const text = JSON.stringify({ version: 1, savedAt: 1, viewMode: 'iso', state: s });
+    const res = parseSave(text);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const loaded = res.save.state;
+    expect(loaded.mission?.missionId).toBe(m.id);
+    expect(loaded.mission?.flags).toEqual(s.mission?.flags);
+    expect(loaded.units.length).toBe(s.units.length);
+  });
+
+  it('rejects a mission save with corrupted mission data', () => {
+    const m = getMission('m01_first_errand');
+    const s = createGame(m.id, 5, { players: 1, missionId: m.id });
+    const payload = JSON.parse(JSON.stringify({ version: 1, savedAt: 1, state: s }));
+    payload.state.mission.status = 'frozen';
+    expect(parseSave(JSON.stringify(payload)).ok).toBe(false);
+    payload.state.mission.status = 'playing';
+    payload.state.mission.flags = 'nope';
+    expect(parseSave(JSON.stringify(payload)).ok).toBe(false);
+    payload.state.mission.flags = [];
+    delete payload.state.mission;
+    expect(parseSave(JSON.stringify(payload)).ok).toBe(false);
+  });
+});
+
+
+describe('non-lethal subdue', () => {
+  it('knocks out an adjacent enemy without damage, death or victory points', () => {
+    const s = createGame('many_coloured_land', 1, { players: 2 });
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    const enemy = spawn(s, 'goblin', 2, (w.x + 1) % s.width, w.y);
+    w.ap = 34;
+    w.stamina = 34;
+    const enemyCon = enemy.con;
+    const res = subdue(s, w.id, enemy.id);
+    expect(res.ok).toBe(true);
+    expect(isStunned(enemy)).toBe(true);
+    expect(enemy.stunTurns).toBe(SUBDUE_TURNS);
+    expect(enemy.con).toBe(enemyCon);
+    expect(enemy.alive).toBe(true);
+    expect(w.ap).toBe(26);
+    expect(w.stamina).toBe(26);
+    // A stunned enemy cannot move or attack.
+    const move = moveUnit(s, enemy.id, (enemy.x + 1) % s.width, enemy.y);
+    expect(move.ok).toBe(false);
+    // A second subdue on an already stunned target is rejected.
+    expect(subdue(s, w.id, enemy.id).ok).toBe(false);
+  });
+
+  it('skips the turn of a stunned unit and wakes it after the stun runs out', () => {
+    const s = createGame('many_coloured_land', 1, { players: 2, ai: false });
+    const ai = spawn(s, 'goblin', 2, 20, 8);
+    s.units = s.units.filter((u) => u.owner !== 0);
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    w.x = 10;
+    w.y = 10;
+    ai.stunTurns = 2;
+    startPlayerTurn(s, 2);
+    expect(ai.ap).toBe(0);
+    expect(ai.stunTurns).toBe(1);
+    startPlayerTurn(s, 2);
+    expect(ai.stunTurns).toBe(0);
+    expect(ai.ap).toBeGreaterThan(0);
+    expect(isStunned(ai)).toBe(false);
+  });
+
+  it('does not fail a no_kill mission when a monk is subdued instead of killed', () => {
+    const s = createGame('m07_monastery', 5, { players: 1, missionId: 'm07_monastery' });
+    while (activeDialogue(s)) chooseDialogue(s, 0);
+    const monk = s.units.find((u) => u.tag === 'monk')!;
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    w.ap = 34;
+    w.stamina = 34;
+    // Stand next to the monk.
+    w.x = (monk.x + 1) % s.width;
+    w.y = monk.y;
+    const res = subdue(s, w.id, monk.id);
+    expect(res.ok).toBe(true);
+    expect(s.phase).toBe('playing');
+    expect(s.mission?.killedTags).not.toContain('monk');
+  });
+});
+
+
+describe('story export and survive objective', () => {
+  it('parses exported story files and rejects party saves', () => {
+    const story = createStory();
+    story.completed = ['m01_first_errand'];
+    story.flags = ['m01_book'];
+    const exported = JSON.stringify({ kind: 'loc-story', story });
+    const parsed = parseStoryFile(exported);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.story.completed).toEqual(['m01_first_errand']);
+      expect(parsed.story.flags).toEqual(['m01_book']);
+    }
+    // Bare StoryState JSON is accepted too.
+    expect(parseStoryFile(serializeStory(story)).ok).toBe(true);
+    // A party save file is not a story file.
+    const saveLike = JSON.stringify({ version: 1, savedAt: 1, state: {} });
+    expect(parseStoryFile(saveLike).ok).toBe(false);
+    expect(parseStoryFile('nope').ok).toBe(false);
+  });
+
+  it('completes the optional survive objective after the required turns', () => {
+    const s = createGame('m11_border_village', 5, { players: 1, missionId: 'm11_border_village' });
+    while (activeDialogue(s)) chooseDialogue(s, 0);
+    s.turn = 9;
+    const progress = inspectMission(s);
+    const survive = progress?.objectives.find((o) => o.desc.includes('Продержаться'));
+    expect(survive?.done).toBe(true);
+    expect(survive?.optional).toBe(true);
+  });
+});
+
+
+describe('stealth alert', () => {
+  it('raises the alert when a guard sees the wizard and fails at the limit', () => {
+    const s = createGame('m15_forbidden_library', 5, { players: 1, missionId: 'm15_forbidden_library' });
+    while (activeDialogue(s)) chooseDialogue(s, 0);
+    expect(s.mission?.alert).toBe(0);
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    const guard = s.units.find((u) => u.alive && u.tag === 'monk')!;
+    // Put the wizard right in front of the guard.
+    guard.x = 18;
+    guard.y = 15;
+    w.x = 18;
+    w.y = 17;
+    s.terrain[17 * 36 + 18] = 'floor';
+    s.terrain[15 * 36 + 18] = 'floor';
+    w.ap = 34;
+    endTurn(s);
+    expect((s.mission?.alert ?? 0)).toBeGreaterThanOrEqual(1);
+    // Alert keeps rising each turn while the guard sees the wizard.
+    let guardLoop = 0;
+    while (s.phase === 'playing' && guardLoop < 10) {
+      endTurn(s);
+      guardLoop++;
+    }
+    expect(s.phase).toBe('gameOver');
+    expect(s.mission?.status).toBe('lost');
+    expect(s.mission?.failReason).toContain('Тревога');
+  });
+
+  it('keeps the alert at zero when no guard sees the wizard', () => {
+    const s = createGame('m15_forbidden_library', 5, { players: 1, missionId: 'm15_forbidden_library' });
+    while (activeDialogue(s)) chooseDialogue(s, 0);
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    // Far corner, well beyond guard vision; clear a small pocket.
+    w.x = 28;
+    w.y = 27;
+    s.terrain[27 * 36 + 28] = 'floor';
+    s.terrain[27 * 36 + 27] = 'floor';
+    updateStealth(s);
+    expect(s.mission?.alert).toBe(0);
+  });
+
+  it('grants a stealth bonus flag when the mission is won with zero alert', () => {
+    const s = createGame('m15_forbidden_library', 5, { players: 1, missionId: 'm15_forbidden_library' });
+    while (activeDialogue(s)) chooseDialogue(s, 0);
+    s.mission!.collected = ['scroll'];
+    s.mission!.alert = 0;
+    checkVictory(s);
+    expect(s.phase).toBe('gameOver');
+    expect(s.mission?.status).toBe('won');
+    expect(s.mission?.flags).toContain('m15_forbidden_library_stealth');
+  });
+});
+
+
+describe('full story campaign playthrough (simulated)', () => {
+  it('can complete all 20 missions in order and reach the finale', () => {
+    const story = createStory(presetDesign());
+    let guard = 0;
+    while (story.completed.length < MISSIONS.length && guard < 30) {
+      guard++;
+      const m = MISSIONS[story.missionIndex];
+      const s = createGame(m.id, 100 + m.order, { players: 1, missionId: m.id, design: story.design });
+      // Answer every dialogue that popped up (start/cell).
+      while (activeDialogue(s)) chooseDialogue(s, 0);
+      // Satisfy required objectives directly to simulate a perfect run.
+      for (const obj of m.objectives) {
+        if (obj.type === 'collect') for (const id of obj.items ?? []) s.mission!.collected.push(id);
+        if (obj.type === 'eliminate' || obj.type === 'boss') {
+          for (const u of s.units) {
+            if (u.owner !== 1 && u.owner !== 0) u.alive = false;
+          }
+        }
+        if (obj.type === 'reach') {
+          const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+          w.x = obj.x ?? w.x;
+          w.y = obj.y ?? w.y;
+        }
+        if (obj.type === 'survive') s.turn = Math.max(s.turn, obj.turns ?? 1);
+        if (obj.type === 'escape') s.players[0].exited = true;
+      }
+      // Keep the turn counter inside the mission limit when there is one.
+      if (m.turnLimit !== undefined) s.turn = Math.min(s.turn, m.turnLimit);
+      // Clear any dialogue triggered by kills before the final check.
+      while (activeDialogue(s)) chooseDialogue(s, 0);
+      checkVictory(s);
+      expect(s.mission?.status, `mission ${m.order}`).toBe('won');
+      const res = recordStoryMission(story, s);
+      expect(res.won, `mission ${m.order} recorded`).toBe(true);
+    }
+    expect(story.completed.length).toBe(20);
+    expect(story.ending).toBeDefined();
+    expect(story.design.budget).toBeGreaterThan(600);
   });
 });

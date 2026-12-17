@@ -318,6 +318,12 @@ export class GameRenderer implements GameView {
           fx.burst(p.x, p.y, 0xff6040, 16, 130, 650, 200, 4);
           fx.flash(p.x, p.y, 0xff6040, 20, 320);
         }
+      } else if (ev.type === 'stun') {
+        const p = unitCell(ev.unitId);
+        if (p) {
+          fx.burst(p.x, p.y, 0x9fb0ff, 8, 90, 430, 180, 3);
+          fx.flash(p.x, p.y, 0x9fb0ff, 14, 260);
+        }
       }
     }
     state.events.length = 0;

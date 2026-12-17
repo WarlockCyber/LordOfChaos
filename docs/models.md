@@ -11,6 +11,9 @@
 | KayKit Character Pack: Adventurers 1.0 | Kay Lousberg | CC0 1.0 | `public/models/kaykit/Mage.glb`, `LICENSE_KayKit.txt` | <https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0> · <https://kaylousberg.itch.io/kaykit-adventurers> |
 | Quaternius Ultimate Monsters | Quaternius | CC0 1.0 | `public/models/q/*.gltf`, `License_Quaternius.txt` | <https://quaternius.com/packs/ultimatemonsters.html> |
 | Free 3D Game Animations (spider) | Jaehyun Cho (GameShipKit) | CC0 1.0 | `public/models/creatures/spider.glb`, `LICENSE_GameShipKit_Spider.txt` | <https://github.com/johnisking/free-3d-game-animations> |
+| KayKit Character Pack: Skeletons 1.0 | Kay Lousberg | CC0 1.0 | `public/models/campaign/skeletons/Skeleton_*.glb`, `LICENSE_KayKit_Skeletons.txt` | <https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0> |
+| KayKit Character Pack: Adventurers 1.0 | Kay Lousberg | CC0 1.0 | `public/models/campaign/adventurers/{Knight,Barbarian,Rogue_Hooded}.glb`, `LICENSE_KayKit_Adventurers.txt` | <https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0> |
+| Quaternius (Ultimate Animal / Easy Enemy / Animated Knight / Ultimate Modular Men / Ultimate RPG) | Quaternius | CC0 1.0 | `public/models/campaign/creatures/*.glb`, `public/models/campaign/items/*.glb`, `LICENSE_Quaternius_Campaign.txt` | <https://quaternius.com> · зеркало glb: <https://github.com/trebeljahr/quaternius-showcase> |
 
 Оригинальные ассеты Lords of Chaos (Mythos/Blade) здесь не используются:
 `reference/original/` — только локальный референс, см. `PROVENANCE.md`.
@@ -48,6 +51,45 @@
 | ghost | `Ghost.gltf` | 1 |
 | spectre | `GhostSkull.gltf` | 1 |
 | giant_spider | `creatures/spider.glb` (клипы `idle-loop`, `walk-loop`, `attack`) | 1 |
+
+### Существа сюжетной кампании (models/campaign)
+
+| Существо (`defId`) | Модель | Примечание |
+|---|---|---|
+| wolf | `campaign/creatures/Wolf.glb` | Quaternius Ultimate Animated Animal Pack, клипы `AnimalArmature|…` |
+| orc, orc_chief, goblin_shaman | `q/Orc.gltf` | рескин существующей модели (масштаб 0.8–1.12) |
+| skeleton | `campaign/skeletons/Skeleton_Warrior.glb` | KayKit Skeletons, 95 клипов |
+| skeleton_mage | `campaign/skeletons/Skeleton_Mage.glb` | KayKit Skeletons |
+| wraith | `q/Ghost.gltf` | рескин |
+| knight, king_laran | `campaign/adventurers/Knight.glb` | KayKit Adventurers |
+| dark_knight, construct | `campaign/creatures/KnightCharacter.glb` | Quaternius Animated Knight Pack |
+| mercenary, monk, civilian | `campaign/adventurers/Barbarian.glb` | KayKit Adventurers |
+| cultist, chaos_priest, spy | `campaign/adventurers/Rogue_Hooded.glb` | KayKit Adventurers |
+| astrologer | `q/Wizard.gltf` | рескин |
+| elemental | `q/BlueDemon.gltf` | рескин |
+| golem | `q/Yeti.gltf` | рескин |
+| ancient_worm | `campaign/creatures/Snake_angry.glb` | Quaternius Easy Enemy Pack, масштаб 1.6 |
+| avatar | `q/DemonBig.gltf` | рескин |
+
+Запасные модели: `Skeleton_Rogue.glb`, `Skeleton_Minion.glb`, `King.glb` (статичная, без
+анимаций) лежат в `public/models/campaign/` и зарегистрированы в `MODEL_ASSETS`
+(`skeleton_rogue`, `skeleton_minion`, `king_static`), но пока не привязаны к `defId`.
+
+Предметы-фрагменты (Quaternius Ultimate RPG Pack): `book` → `items/Book1_Closed.glb`,
+`scroll` → `items/Scroll.glb`, `crown` → `items/Crown.glb`, `crystal` → `items/Crystal1.glb`;
+дополнительно зарегистрированы ассеты `item_book2` (`Book2_Closed.glb`) и `item_book3`
+(`Book3_Closed.glb`).
+
+Клипы новых моделей:
+
+- KayKit Skeletons / Adventurers: те же имена, что у `Mage.glb` (`Idle`, `Walking_A`,
+  `1H_Melee_Attack_Chop`, `Hit_A`, `Death_A`, `Spellcast_Shoot`);
+- Wolf: `AnimalArmature|Idle`, `AnimalArmature|Walk`, `AnimalArmature|Attack`,
+  `AnimalArmature|Idle_HitReact_Left`, `AnimalArmature|Death`;
+- Snake_angry: `SnakeArmature|Snake_Idle`, `SnakeArmature|Snake_Walk`, `SnakeArmature|Snake_Attack`
+  (клипов смерти/урона нет — слоты пропускаются);
+- KnightCharacter: `HumanArmature|Idle`, `HumanArmature|Walking`,
+  `HumanArmature|swordAttackJump`, `HumanArmature|Death`.
 
 Модель нормализуется при загрузке: масштаб подбирается под целевую высоту
 (`height` в `MODEL_ASSETS`), ноги ставятся на y = 0, центр по XZ — в 0.
