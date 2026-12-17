@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { visibleTiles } from '../core/visibility';
+import { exploredTiles, visibleTiles } from '../core/visibility';
 import { distance } from '../core/map';
 import { SPELLS, SPELL_IDS, spellRange } from '../core/spells';
 import { ITEMS } from '../core/items';
@@ -456,17 +456,12 @@ export class GameRenderer implements GameView {
     const T = TILE;
     const player = state.currentPlayer;
 
-    // Visible tiles: fog of war for the active player, plus Magic Eye overlay.
+    // Fog of war: the map opens as the player explores it and never closes
+    // again. Units are still hidden when nobody on the player's side sees them.
     const visible = visibleTiles(state, player);
+    const explored = exploredTiles(state, player);
     const eye = state.magicEye && state.magicEye.player === player ? state.magicEye : null;
-    const isVisible = (x: number, y: number): boolean => {
-      if (visible.has(y * state.width + x)) return true;
-      if (eye) {
-        const D = distance(state.width, state.height, eye.x, eye.y, x, y);
-        if (D <= eye.range) return true;
-      }
-      return false;
-    };
+    const isRevealed = (x: number, y: number): boolean => explored.has(y * state.width + x);
 
     // Background: black canvas, slightly lifted fog for unexplored cells, faint grid.
     bg.rect(0, 0, state.width * T, state.height * T).fill(0x050508);
@@ -478,7 +473,7 @@ export class GameRenderer implements GameView {
     for (let y = 0; y < state.height; y++) {
       for (let x = 0; x < state.width; x++) {
         const index = y * state.width + x;
-        const vis = isVisible(x, y);
+        const vis = isRevealed(x, y);
         const sprite = sprites[index];
         if (!sprite) continue;
         if (!vis) {
@@ -512,7 +507,7 @@ export class GameRenderer implements GameView {
       c.destroy({ children: true });
     }
     for (const it of state.droppedItems) {
-      if (it.x === undefined || it.y === undefined || !isVisible(it.x, it.y)) continue;
+      if (it.x === undefined || it.y === undefined || !isRevealed(it.x, it.y)) continue;
       const def = ITEMS[it.defId];
       if (!def) continue;
       const artKey = itemArtKey(def);

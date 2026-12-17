@@ -17,6 +17,8 @@ import {
 import { designBudget, designRemaining, raiseStat, canRaiseStat, presetDesign } from '../src/core/designer';
 import { createEmptyMap, setCell, validateMapRows, textToMap, mapToText, scenarioFromRows, EDITOR_BRUSHES } from '../src/core/mapEditor';
 import { createReplay, runReplay, createRecorder, recordAndApply, stateFingerprint } from '../src/core/replay';
+import { exploredTiles, markExplored, visibleTiles, visibleUnits } from '../src/core/visibility';
+import { parseSave } from '../src/core/save';
 
 function spawn(s: GameState, defId: string, owner: number, x: number, y: number): Unit {
   const def = CREATURES[defId];
@@ -458,5 +460,70 @@ describe('cauldron alchemy', () => {
     // Full mana rejects further transmutations.
     w.items.push({ defId: 'ring' });
     expect(transmuteItem(s, w.id, w.items.length - 1).ok).toBe(false);
+  });
+});
+
+
+describe('fog of war memory', () => {
+  it('reveals the map once and never hides explored tiles again', () => {
+    const s = createGame('many_coloured_land', 5, { players: 2 });
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    const start = w.y * s.width + w.x;
+    const before = exploredTiles(s, 1);
+    expect(before.has(start)).toBe(true);
+    // Walk far east beyond vision range (clear a corridor first).
+    for (let x = w.x; x < w.x + 16; x++) {
+      for (let y = w.y - 2; y <= w.y + 2; y++) {
+        const wx = (x + s.width) % s.width;
+        const wy = (y + s.height) % s.height;
+        s.terrain[wy * s.width + wx] = 'grass';
+      }
+    }
+    for (let step = 0; step < 13; step++) {
+      w.ap = 34;
+      expect(moveUnit(s, w.id, (w.x + 1) % s.width, w.y).ok).toBe(true);
+    }
+    const live = visibleTiles(s, 1);
+    const explored = exploredTiles(s, 1);
+    // The starting tile is no longer in live sight but stays on the explored map.
+    expect(live.has(start)).toBe(false);
+    expect(explored.has(start)).toBe(true);
+    // Revealed area only grows.
+    for (const idx of before) expect(explored.has(idx)).toBe(true);
+    expect(explored.size).toBeGreaterThan(before.size);
+  });
+
+  it('keeps enemy units hidden outside live sight even on explored tiles', () => {
+    const s = createGame('many_coloured_land', 5, { players: 2 });
+    s.units = s.units.filter((u) => u.owner !== 0);
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    const enemy = s.units.find((u) => u.kind === 'wizard' && u.owner === 2)!;
+    enemy.x = (w.x + 2) % s.width;
+    enemy.y = w.y;
+    markExplored(s, 1);
+    expect(exploredTiles(s, 1).has(enemy.y * s.width + enemy.x)).toBe(true);
+    // Enemy adjacent to the wizard is visible.
+    expect(visibleUnits(s, 1).some((u) => u.id === enemy.id)).toBe(true);
+    // Move the enemy far away on an already explored tile: map stays revealed,
+    // but the enemy itself disappears from live visibility.
+    const far = { x: (w.x + 10) % s.width, y: w.y };
+    s.explored[1] = [...new Set([...(s.explored[1] ?? []), far.y * s.width + far.x])];
+    enemy.x = far.x;
+    enemy.y = far.y;
+    expect(exploredTiles(s, 1).has(far.y * s.width + far.x)).toBe(true);
+    expect(visibleTiles(s, 1).has(far.y * s.width + far.x)).toBe(false);
+    expect(visibleUnits(s, 1).some((u) => u.id === enemy.id)).toBe(false);
+  });
+
+  it('serialises explored map memory in saves', () => {
+    const s = createGame('many_coloured_land', 5, { players: 1 });
+    const before = exploredTiles(s, 1);
+    const text = JSON.stringify({ version: 1, savedAt: 1, state: s });
+    const res = parseSave(text);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      const after = exploredTiles(res.save.state, 1);
+      for (const idx of before) expect(after.has(idx)).toBe(true);
+    }
   });
 });

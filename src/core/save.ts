@@ -128,6 +128,18 @@ function validateState(raw: unknown): { ok: true; state: GameState } | { ok: fal
   const state = raw as unknown as GameState;
   // Normalise optional / transient fields.
   state.events = [];
+  // Map memory did not exist in older saves: start it empty (the renderer
+  // fills the currently visible area on the next draw).
+  const totalCells = state.width * state.height;
+  if (!Array.isArray(state.explored)) {
+    state.explored = [];
+  } else {
+    state.explored = state.explored.map((cells) =>
+      Array.isArray(cells)
+        ? cells.filter((n) => isFiniteNumber(n) && n >= 0 && n < totalCells).map((n) => Math.floor(n))
+        : [],
+    );
+  }
   state.terrain = state.terrain.map((t) => t as TerrainId);
   state.winner = state.winner ?? null;
   state.magicEye = state.magicEye ?? null;

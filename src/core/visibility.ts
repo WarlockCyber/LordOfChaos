@@ -193,3 +193,44 @@ export function visibleTiles(state: GameState, playerId: number): Set<number> {
   }
   return seen;
 }
+
+
+/** Currently visible cells for a player, including the active Magic Eye. */
+export function liveVisionTiles(state: GameState, playerId: number): Set<number> {
+  const seen = visibleTiles(state, playerId);
+  const eye = state.magicEye && state.magicEye.player === playerId ? state.magicEye : null;
+  if (eye) {
+    for (let y = 0; y < state.height; y++) {
+      for (let x = 0; x < state.width; x++) {
+        if (distance(state.width, state.height, eye.x, eye.y, x, y) <= eye.range) {
+          seen.add(y * state.width + x);
+        }
+      }
+    }
+  }
+  return seen;
+}
+
+/** Remember everything the player can currently see (explored map memory). */
+export function markExplored(state: GameState, playerId: number): void {
+  if (!Array.isArray(state.explored)) state.explored = [];
+  const current = liveVisionTiles(state, playerId);
+  if (current.size === 0) return;
+  const known = state.explored[playerId];
+  const set = new Set<number>(known ?? []);
+  let changed = !known;
+  for (const idx of current) {
+    if (!set.has(idx)) {
+      set.add(idx);
+      changed = true;
+    }
+  }
+  if (changed) state.explored[playerId] = [...set].sort((a, b) => a - b);
+}
+
+/** All map cells the player has discovered (or can see right now). */
+export function exploredTiles(state: GameState, playerId: number): Set<number> {
+  const seen = new Set<number>(state.explored?.[playerId] ?? []);
+  for (const idx of liveVisionTiles(state, playerId)) seen.add(idx);
+  return seen;
+}

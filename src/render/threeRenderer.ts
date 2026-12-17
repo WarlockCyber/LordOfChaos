@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { TERRAIN } from '../core/terrain';
-import { visibleTiles } from '../core/visibility';
+import { exploredTiles, visibleTiles } from '../core/visibility';
 import { distance } from '../core/map';
 import { SPELLS, SPELL_IDS, spellRange } from '../core/spells';
 import { ITEMS } from '../core/items';
@@ -138,6 +138,12 @@ interface UnitView {
   /** Name label shown while the Alt key is held. */
   nameSprite: THREE.Sprite;
   nameKey: string;
+  /** True while a wall stands between the camera and the unit. */
+  occluded: boolean;
+  /** True while the semi-transparent "ghost" material state is applied. */
+  ghosted: boolean;
+  /** Meshes of the 3D model, used to switch render order for the ghost look. */
+  modelMeshes: THREE.Mesh[];
 }
 
 export class ThreeRenderer implements GameView {
@@ -742,6 +748,13 @@ export class ThreeRenderer implements GameView {
         }
       }
 
+      // Hidden behind a wall: the unit itself shows through semi-transparently.
+      this.applyGhost(view, view.barsVisible && view.occluded);
+      if (view.ghosted && view.sprite) {
+        const smat = view.sprite.material as THREE.SpriteMaterial;
+        smat.opacity = 0.45 * (0.75 + 0.25 * Math.sin(now / 260));
+      }
+
       // Name label (held Alt): follows the unit above badge / bar.
       const nameSprite = view.nameSprite;
       const showNames = !!this.lastOpts?.showNames && view.barsVisible;
@@ -770,6 +783,7 @@ export class ThreeRenderer implements GameView {
         view.barFg.visible = false;
         if (view.itemBadge) view.itemBadge.visible = false;
         view.nameSprite.visible = false;
+        this.applyGhost(view, false);
       }
     }
     // Selection / engaged rings follow the animated unit positions.
@@ -904,6 +918,60 @@ export class ThreeRenderer implements GameView {
     this.portalView.group.rotation.y = this.camAngle;
   }
 
+  /**
+   * Whether a wall stands between the camera and this cell for the current
+   * camera quarter turn. Only walls are tall enough to hide a unit.
+   */
+  private isOccludedByWall(state: GameState, x: number, y: number): boolean {
+    const theta = this.camAngle;
+    const ox = Math.cos(theta) + Math.sin(theta);
+    const oz = Math.cos(theta) - Math.sin(theta);
+    const sx = Math.sign(Math.round(ox * 1000));
+    const sz = Math.sign(Math.round(oz * 1000));
+    if (sx === 0 && sz === 0) return false;
+    const w = state.width;
+    const h = state.height;
+    const cells: [number, number][] = [
+      [sx, sz],
+      [sx, 0],
+      [0, sz],
+      [sx * 2, sz * 2],
+    ];
+    for (const [dx, dy] of cells) {
+      const cx = ((x + dx) % w + w) % w;
+      const cy = ((y + dy) % h + h) % h;
+      if (state.terrain[cy * w + cx] === 'wall') return true;
+    }
+    return false;
+  }
+
+  /**
+   * Semi-transparent "ghost" state for a unit hidden behind a wall: the real
+   * 3D model (or fallback sprite) is drawn over the wall with depth testing
+   * disabled so the unit itself shows through instead of a flat silhouette.
+   */
+  private applyGhost(view: UnitView, ghost: boolean): void {
+    if (view.ghosted === ghost) return;
+    view.ghosted = ghost;
+    if (view.kind === 'model') {
+      for (const mat of view.materials) {
+        mat.transparent = ghost;
+        mat.opacity = ghost ? 0.42 : 1;
+        mat.depthTest = !ghost;
+        mat.depthWrite = !ghost;
+        mat.needsUpdate = true;
+      }
+      for (const mesh of view.modelMeshes) {
+        mesh.renderOrder = ghost ? 9 : 0;
+      }
+    } else if (view.sprite) {
+      const mat = view.sprite.material as THREE.SpriteMaterial;
+      mat.depthTest = !ghost;
+      view.sprite.renderOrder = ghost ? 9 : 10;
+      if (!ghost) mat.opacity = 1;
+    }
+  }
+
   /** Compute the zoom at which the whole map fits the viewport. */
   private fitZoom(): void {
     if (!this.camera) return;
@@ -1000,6 +1068,9 @@ export class ThreeRenderer implements GameView {
       badgeDefId: null,
       nameSprite,
       nameKey: '',
+      occluded: false,
+      ghosted: false,
+      modelMeshes: [],
     };
 
     if (useModel && asset) {
@@ -1023,6 +1094,10 @@ export class ThreeRenderer implements GameView {
       root.add(clone);
       view.model = clone;
       view.materials = materials;
+      clone.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.isMesh) view.modelMeshes.push(mesh);
+      });
       view.mixer = new THREE.AnimationMixer(clone);
       view.clips = asset.def.clips as Record<string, string | undefined>;
       for (const slot of ['idle', 'walk', 'attack', 'hit', 'death', 'cast']) {
@@ -1447,15 +1522,10 @@ export class ThreeRenderer implements GameView {
 
     const player = state.currentPlayer;
     const visible = visibleTiles(state, player);
+    const explored = exploredTiles(state, player);
     const eye = state.magicEye && state.magicEye.player === player ? state.magicEye : null;
-    const isVisible = (x: number, y: number): boolean => {
-      if (visible.has(y * w + x)) return true;
-      if (eye) {
-        const D = distance(w, h, eye.x, eye.y, x, y);
-        if (D <= eye.range) return true;
-      }
-      return false;
-    };
+    // The map stays revealed once explored; only units stay hidden by sight.
+    const isRevealed = (x: number, y: number): boolean => explored.has(y * w + x);
 
     // --- Terrain tiles + fog ------------------------------------------------
     const counters = new Map<TerrainId, number>();
@@ -1480,7 +1550,7 @@ export class ThreeRenderer implements GameView {
         const index = y * w + x;
         const wx = x - offX;
         const wz = y - offZ;
-        if (!isVisible(x, y)) {
+        if (!isRevealed(x, y)) {
           const n = fogIds.length;
           this.tmpPos.set(wx, 0.03, wz);
           this.tmpScale.set(1, 0.06, 1);
@@ -1589,7 +1659,7 @@ export class ThreeRenderer implements GameView {
     // --- Items on the map ---------------------------------------------------
     let itemCursor = 0;
     for (const it of state.droppedItems) {
-      if (it.x === undefined || it.y === undefined || !isVisible(it.x, it.y)) continue;
+      if (it.x === undefined || it.y === undefined || !isRevealed(it.x, it.y)) continue;
       const def = ITEMS[it.defId];
       if (!def) continue;
       const artKey = itemArtKey(def);
@@ -1734,6 +1804,8 @@ export class ThreeRenderer implements GameView {
         mat.color.setHex(color);
         mat.opacity = u.invisible ? 0.45 : 1;
       }
+      // Hidden behind a wall: the unit itself will show through semi-transparently.
+      view.occluded = this.isOccludedByWall(state, u.x, u.y);
 
       const heldItem = u.itemInUse >= 0 ? u.items[u.itemInUse] : undefined;
       view.badgeDefId = heldItem ? heldItem.defId : null;
@@ -1781,6 +1853,7 @@ export class ThreeRenderer implements GameView {
       view.barFg.visible = false;
       if (view.itemBadge) view.itemBadge.visible = false;
       view.nameSprite.visible = false;
+      this.applyGhost(view, false);
     }
   }
 
@@ -1795,6 +1868,28 @@ export class ThreeRenderer implements GameView {
     if (rect.width <= 0 || rect.height <= 0) return null;
     const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
     const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
+    // A glowing silhouette behind a wall is clickable: prefer the occluded
+    // unit under the pointer over the wall tile that hides it.
+    if (this.lastState) {
+      const pixelsPerUnit = (rect.height * this.camera.zoom) / 52;
+      const radius = Math.max(14, 0.68 * pixelsPerUnit);
+      let best: { x: number; y: number; dist: number } | null = null;
+      for (const view of this.unitViews.values()) {
+        if (!view.occluded || !view.barsVisible) continue;
+        const u = this.lastState.units.find((un) => un.id === view.unitId);
+        if (!u || !u.alive) continue;
+        const pos = view.root.position.clone();
+        pos.y += 0.75;
+        const v = pos.project(this.camera);
+        const scx = rect.left + (v.x * 0.5 + 0.5) * rect.width;
+        const scy = rect.top + (-v.y * 0.5 + 0.5) * rect.height;
+        const dist = Math.hypot(scx - clientX, scy - clientY);
+        if (dist <= radius && (!best || dist < best.dist)) {
+          best = { x: u.x, y: u.y, dist };
+        }
+      }
+      if (best) return { x: best.x, y: best.y };
+    }
     this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
     const pickables: THREE.Object3D[] = [];
     for (const mesh of this.tileMeshes.values()) {

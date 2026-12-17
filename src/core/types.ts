@@ -258,6 +258,11 @@ export interface GameState {
   droppedItems: Item[];
   /** Magic Eye overlay for the current turn. */
   magicEye: { player: number; x: number; y: number; range: number } | null;
+  /**
+   * Map memory: revealed cell indices per player id (explored map never
+   * closes again). Players only see currently visible units.
+   */
+  explored: number[][];
   /** Portal location and timing. */
   portal: { x: number; y: number; active: boolean; turnsLeft: number } | null;
   portalAppearTurn: number;

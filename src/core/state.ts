@@ -17,7 +17,7 @@ import { getScenario } from './scenarios';
 import { SPELLS, SPELL_IDS, spellRange } from './spells';
 import { TERRAIN, TERRAIN_TO_CHAR } from './terrain';
 import type { CreatureDef, FireField, GameEvent, GameState, Player, ScenarioDef, Unit } from './types';
-import { canSeeUnit, cellOf, hasLineOfSight, spellLineOfSight, unitAt } from './visibility';
+import { canSeeUnit, cellOf, hasLineOfSight, markExplored, spellLineOfSight, unitAt } from './visibility';
 
 export interface ActionResult {
   ok: boolean;
@@ -263,6 +263,7 @@ export function createGame(scenarioId: string, seed = 1, options: CreateGameOpti
     blobs: [],
     droppedItems: [],
     magicEye: null,
+    explored: [],
     portal: null,
     portalAppearTurn: sc.portalBase + rng.int(sc.portalRandom),
     portalDuration: sc.portalDuration,
@@ -485,10 +486,12 @@ export function startPlayerTurn(state: GameState, playerId: number): void {
       if (u.shieldTurns === 0) u.shieldBonus = 0;
     }
   }
+  markExplored(state, playerId);
 }
 
 export function endTurn(state: GameState): void {
   if (state.phase !== 'playing') return;
+  markExplored(state, state.currentPlayer);
   const count = state.players.length;
   let next = state.currentPlayer;
   for (let i = 0; i < count; i++) {
@@ -882,6 +885,7 @@ function moveUnitCore(state: GameState, unit: Unit, tx: number, ty: number): Act
     }
   }
   refreshEngagement(state, unit);
+  markExplored(state, unit.owner);
   if (onPortal(state, tx, ty)) {
     tryExitPortal(state, unit);
     checkVictory(state);
@@ -1202,6 +1206,7 @@ export function mountUnit(state: GameState, riderId: number, mountId: number): A
   });
   refreshEngagement(state, rider);
   refreshEngagement(state, mount);
+  markExplored(state, rider.owner);
   log(state, `${rider.name} садится на ${mount.name}.`, 'info');
   return ok();
 }
@@ -1245,6 +1250,7 @@ export function dismountUnit(state: GameState, riderId: number): ActionResult {
     path: [{ x: dest.x, y: dest.y }],
   });
   refreshEngagement(state, rider);
+  markExplored(state, rider.owner);
   log(state, `${rider.name} спешивается.`, 'info');
   return ok();
 }
@@ -1267,6 +1273,7 @@ export function fly(state: GameState, unitId: number): ActionResult {
   if (other) return fail('Клетка занята другим существом.');
   unit.flying = true;
   unit.ap -= 6;
+  markExplored(state, unit.owner);
   log(state, `${unit.name} взлетает.`, 'info');
   return ok();
 }
@@ -1282,6 +1289,7 @@ export function land(state: GameState, unitId: number): ActionResult {
   const other = state.units.find((u) => u.alive && u.id !== unit.id && u.x === unit.x && u.y === unit.y);
   if (other) return fail('Клетка занята другим существом.');
   unit.flying = false;
+  markExplored(state, unit.owner);
   log(state, `${unit.name} приземляется.`, 'info');
   return ok();
 }
@@ -1651,6 +1659,7 @@ export function castSpell(
     default:
       break;
   }
+  markExplored(state, caster.owner);
   return ok();
 }
 
