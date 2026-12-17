@@ -1410,7 +1410,7 @@
           </header>
 
           {#if !selectedOnCauldron}
-            <p class="muted">Волшебник должен стоять на клетке с котлом.</p>
+            <p class="muted">Волшебник должен стоять рядом с котлом.</p>
           {:else}
             <section class="cauldron-section">
               <h3>Сварить зелье</h3>

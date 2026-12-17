@@ -180,7 +180,8 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   }),
   cauldron: t('cauldron', 'Котёл', {
     elevation: 0.12,
-    moveCost: 4,
+    // The cauldron itself cannot be entered: it is used from an adjacent cell.
+    moveCost: 255,
     color: 0x404040,
     accent: 0x202020,
     indoor: true,

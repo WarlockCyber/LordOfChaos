@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, endTurn, moveUnit, mountUnit, dismountUnit, useItem, castSpell, aiTakeTurn, startPlayerTurn, neutralTakeTurn, brewPotion, transmuteItem, canUseCauldron, isOnCauldron } from '../src/core/state';
+import { createGame, endTurn, moveUnit, mountUnit, dismountUnit, useItem, castSpell, aiTakeTurn, startPlayerTurn, neutralTakeTurn, brewPotion, transmuteItem, canUseCauldron, isNearCauldron } from '../src/core/state';
 import { CREATURES } from '../src/core/creatures';
 import { SPELL_IDS } from '../src/core/spells';
 import { combatParts, defenceParts } from '../src/core/combat';
@@ -197,15 +197,17 @@ describe('cauldron, key and chest', () => {
     expect(w.items.some((it) => it.defId === 'gems')).toBe(true);
   });
 
-  it('dragon summon still requires the cauldron tile', () => {
+  it('dragon summon requires standing next to the cauldron and consumes it', () => {
     const s = createGame('many_coloured_land', 1, { players: 2 });
     const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
     w.mana = 80;
     w.ap = 34;
     w.spellLevels![SPELL_IDS.indexOf('gold_dragon')] = 1;
     expect(castSpell(s, w.id, 'gold_dragon').ok).toBe(false);
-    s.terrain[w.y * s.width + w.x] = 'cauldron';
+    const cx = (w.x + 1) % s.width;
+    s.terrain[w.y * s.width + cx] = 'cauldron';
     expect(castSpell(s, w.id, 'gold_dragon').ok).toBe(true);
+    expect(s.terrain[w.y * s.width + cx]).toBe('floor');
   });
 });
 
@@ -403,7 +405,8 @@ describe('cauldron alchemy', () => {
   function onCauldron(): { s: GameState; w: Unit } {
     const s = createGame('many_coloured_land', 3, { players: 2 });
     const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
-    s.terrain[w.y * s.width + w.x] = 'cauldron';
+    // Cauldron is placed next to the wizard: the tile itself stays impassable.
+    s.terrain[w.y * s.width + ((w.x + 1) % s.width)] = 'cauldron';
     w.ap = 34;
     w.mana = 10;
     w.spellLevels![SPELL_IDS.indexOf('healing_potion')] = 2;
@@ -412,14 +415,17 @@ describe('cauldron alchemy', () => {
     return { s, w };
   }
 
-  it('only allows the cauldron menu while standing on a cauldron', () => {
+  it('only allows the cauldron menu while standing next to a cauldron', () => {
     const s = createGame('many_coloured_land', 3, { players: 2 });
     const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
-    expect(isOnCauldron(s, w)).toBe(false);
+    expect(isNearCauldron(s, w)).toBe(false);
     expect(canUseCauldron(s, w.id)).toBe(false);
     expect(brewPotion(s, w.id, 'healing_potion').ok).toBe(false);
     expect(transmuteItem(s, w.id, 0).ok).toBe(false);
-    s.terrain[w.y * s.width + w.x] = 'cauldron';
+    // The cauldron tile cannot be entered.
+    s.terrain[w.y * s.width + ((w.x + 1) % s.width)] = 'cauldron';
+    expect(moveUnit(s, w.id, (w.x + 1) % s.width, w.y).ok).toBe(false);
+    expect(isNearCauldron(s, w)).toBe(true);
     expect(canUseCauldron(s, w.id)).toBe(true);
   });
 

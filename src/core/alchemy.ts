@@ -1,7 +1,8 @@
 // Cauldron alchemy: treasure -> mana recipes.
 //
-// Alchemy runs on a cauldron tile (like brewing potions): the wizard spends AP
-// and melts one treasure item into a burst of mana. The table lives in one
+// Alchemy runs next to a cauldron (like brewing potions): the wizard stands on
+// a cell adjacent to the cauldron, spends AP and melts one treasure item into
+// a burst of mana. The table lives in one
 // place so the menu and the rules use the same numbers.
 import { ITEMS } from './items';
 

@@ -1088,12 +1088,28 @@ export function applyPotion(state: GameState, unit: Unit, type: number, strength
 // Cauldron: brewing potions and alchemy
 // ---------------------------------------------------------------------------
 
-/** Whether the unit stands on a cauldron tile (the alchemy workplace). */
-export function isOnCauldron(state: GameState, unit: Unit): boolean {
-  return cellOf(state, unit.x, unit.y) === 'cauldron';
+/**
+ * Cauldron tile adjacent to the unit (toroidal 8-neighbourhood), or null.
+ * The cauldron tile itself is impassable; it is used from a neighbouring cell.
+ */
+export function adjacentCauldron(state: GameState, unit: Unit): { x: number; y: number } | null {
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const x = wrap(unit.x + dx, state.width);
+      const y = wrap(unit.y + dy, state.height);
+      if (state.terrain[y * state.width + x] === 'cauldron') return { x, y };
+    }
+  }
+  return null;
 }
 
-/** A wizard of the current player can open the cauldron menu from this tile. */
+/** Whether the unit stands next to a cauldron (the alchemy workplace). */
+export function isNearCauldron(state: GameState, unit: Unit): boolean {
+  return adjacentCauldron(state, unit) !== null;
+}
+
+/** A wizard of the current player can open the cauldron menu from an adjacent cell. */
 export function canUseCauldron(state: GameState, unitId: number): boolean {
   const unit = findUnit(state, unitId);
   return (
@@ -1101,7 +1117,7 @@ export function canUseCauldron(state: GameState, unitId: number): boolean {
     unit.alive &&
     unit.kind === 'wizard' &&
     unit.owner === state.currentPlayer &&
-    isOnCauldron(state, unit)
+    isNearCauldron(state, unit)
   );
 }
 
@@ -1115,7 +1131,7 @@ export function brewPotion(state: GameState, unitId: number, spellId: string): A
   if (!unit || !unit.alive) return fail('Юнит не найден.');
   if (unit.owner !== state.currentPlayer) return fail('Не ваш ход.');
   if (unit.kind !== 'wizard') return fail('Зелья варят только волшебники.');
-  if (!isOnCauldron(state, unit)) return fail('Нужно стоять на клетке с котлом.');
+  if (!isNearCauldron(state, unit)) return fail('Нужно стоять рядом с котлом.');
   const spell = SPELLS[spellId];
   if (!spell || spell.category !== 'potion') return fail('Это заклинание не варит зелье.');
   if (unit.items.length >= 4) return fail('Руки заняты.');
@@ -1129,7 +1145,7 @@ export function transmuteItem(state: GameState, unitId: number, itemIndex: numbe
   if (!unit || !unit.alive) return fail('Юнит не найден.');
   if (unit.owner !== state.currentPlayer) return fail('Не ваш ход.');
   if (unit.kind !== 'wizard') return fail('Алхимией занимаются только волшебники.');
-  if (!isOnCauldron(state, unit)) return fail('Нужно стоять на клетке с котлом.');
+  if (!isNearCauldron(state, unit)) return fail('Нужно стоять рядом с котлом.');
   const item = unit.items[itemIndex];
   if (!item) return fail('Такого предмета нет.');
   const gain = alchemyManaFor(item.defId);
@@ -1349,13 +1365,13 @@ export function castSpell(
   // Validation before paying.
   switch (spell.category) {
     case 'potion': {
-      if (cellOf(state, caster.x, caster.y) !== 'cauldron') {
-        return fail('Зелья варятся только в котле — встаньте на клетку с котлом.');
+      if (!adjacentCauldron(state, caster)) {
+        return fail('Зелья варятся только у котла — встаньте на соседнюю с котлом клетку.');
       }
       break;
     }
     case 'dragon': {
-      if (cellOf(state, caster.x, caster.y) !== 'cauldron') return fail('Нужно стоять на котле.');
+      if (!adjacentCauldron(state, caster)) return fail('Нужно стоять рядом с котлом.');
       break;
     }
     case 'other': {
@@ -1413,8 +1429,9 @@ export function castSpell(
         red_dragon: 'red_dragon',
       };
       const n = summonCreatures(state, caster, map[spellId], level);
-      // The dragon cauldron is consumed: the tile becomes ordinary ground.
-      state.terrain[caster.y * state.width + caster.x] = 'floor';
+      // The dragon cauldron is consumed: the adjacent tile becomes ordinary ground.
+      const cauldron = adjacentCauldron(state, caster);
+      if (cauldron) state.terrain[cauldron.y * state.width + cauldron.x] = 'floor';
       log(state, `${caster.name} призывает драконов (${n}).`, 'spell');
       break;
     }

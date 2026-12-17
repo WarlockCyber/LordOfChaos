@@ -269,7 +269,7 @@ describe('spells detail', () => {
     expect(w.ap).toBe(0);
   });
 
-  it('brews a potion item only while standing on a cauldron', () => {
+  it('brews a potion item only while standing next to a cauldron', () => {
     const s = fresh();
     const w = s.units.find((u) => u.owner === 1)!;
     w.mana = 80;
@@ -279,7 +279,11 @@ describe('spells detail', () => {
     const refused = castSpell(s, w.id, 'strength_potion');
     expect(refused.ok).toBe(false);
     expect(w.ap).toBe(34);
-    s.terrain[w.y * s.width + w.x] = 'cauldron';
+    // The cauldron tile itself is impassable; an adjacent tile enables brewing.
+    const cx = (w.x + 1) % s.width;
+    const cy = w.y;
+    s.terrain[cy * s.width + cx] = 'cauldron';
+    expect(reachableTiles(s, w).has(cy * s.width + cx)).toBe(false);
     const res = castSpell(s, w.id, 'strength_potion');
     expect(res.ok).toBe(true);
     expect(w.items.length).toBe(1);
