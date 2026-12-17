@@ -26,7 +26,8 @@
   import { ThreeRenderer } from './render/threeRenderer';
   import type { GameView } from './render/view';
   import { distance } from './core/map';
-  import { ITEMS } from './core/items';
+  import { ITEMS, treasureValue } from './core/items';
+  import { combatParts, defenceParts } from './core/combat';
   import { TERRAIN } from './core/terrain';
   import { cellOf } from './core/visibility';
   import {
@@ -156,6 +157,9 @@
           .sort((a, b) => (a.kind === b.kind ? a.id - b.id : a.kind === 'wizard' ? -1 : 1))
       : [],
   );
+  let combatInfo = $derived(selectedUnit ? combatParts(selectedUnit) : null);
+  let defenceInfo = $derived(selectedUnit ? defenceParts(selectedUnit) : null);
+  let carriedTreasure = $derived(selectedUnit ? treasureValue(selectedUnit.items) : 0);
   let mountCandidate = $derived.by(() => {
     if (!game || !selectedUnit) return null;
     if (!isHumanTurn || selectedUnit.riding != null || selectedUnit.flying) return null;
@@ -874,6 +878,21 @@
     return ITEMS[defId]?.name ?? defId;
   }
 
+  function itemBonusText(defId: string): string {
+    const def = ITEMS[defId];
+    if (!def) return '';
+    const parts: string[] = [];
+    if (def.usable && def.combat > 0 && !def.ranged) parts.push(`+${def.combat} атака`);
+    if (def.usable && def.defence > 0) parts.push(`+${def.defence} защита`);
+    if (def.ranged) parts.push(def.id.includes('magic') ? 'лук: 22/30 маг.' : 'лук: 16/15');
+    if (def.edible) parts.push('+10 кон., +40 вын.');
+    if (def.potion) parts.push('зелье');
+    if (def.treasure) parts.push(`${def.treasure} очк. при портале`);
+    if (def.id === 'key') parts.push('открывает сундук');
+    if (def.id === 'chest') parts.push('нужен ключ');
+    return parts.join(' · ');
+  }
+
   function selectAlly(unitId: number): void {
     if (!game) return;
     if (pendingSpell) {
@@ -1218,7 +1237,33 @@
                 <span>Щит</span><b>+{selectedUnit.shieldBonus} ({selectedUnit.shieldTurns})</b>
               {/if}
             {/if}
-            <span>Атака / защита</span><b>{selectedUnit.combat} / {selectedUnit.defence}</b>
+            {#if combatInfo}
+              <span>Атака</span>
+              <b class="stat-calc">
+                {combatInfo.effective}
+                <small>
+                  {combatInfo.base}{#if combatInfo.item > 0} + {combatInfo.item} предмет{/if}{#if combatInfo.other > 0} + {combatInfo.other} зелье{/if}{#if combatInfo.conRatio > 1} ÷ {combatInfo.conRatio} раны{/if}
+                </small>
+              </b>
+            {/if}
+            {#if defenceInfo}
+              <span>Защита</span>
+              <b class="stat-calc">
+                {defenceInfo.effective}
+                <small>
+                  {defenceInfo.base}{#if defenceInfo.item > 0} + {defenceInfo.item} предмет{/if}{#if defenceInfo.other > 0} + {defenceInfo.other} бонус{/if}{#if defenceInfo.conRatio > 1} ÷ {defenceInfo.conRatio} раны{/if}
+                </small>
+              </b>
+            {/if}
+            {#if combatInfo?.itemName || defenceInfo?.itemName}
+              <span>В руках</span>
+              <b class="stat-calc">
+                {combatInfo?.itemName ?? defenceInfo?.itemName}
+                {#if combatInfo?.itemName && defenceInfo?.itemName && combatInfo.itemName !== defenceInfo.itemName}
+                  <small>щит: {defenceInfo.itemName}</small>
+                {/if}
+              </b>
+            {/if}
             <span>MR</span><b>{selectedUnit.mr}</b>
             {#if selectedUnit.potionTurns > 0}
               <span>Зелье</span><b>тип {selectedUnit.potionType}, ещё {selectedUnit.potionTurns}</b>
@@ -1238,12 +1283,18 @@
               <h4>Предметы</h4>
               {#each selectedUnit.items as it, i}
                 <div class="item-row">
-                  <span>{itemName(it.defId)}{it.strength ? ` ×${it.strength}` : ''}{it.potionType ? ` (зелье ${it.potionType})` : ''}{selectedUnit.itemInUse === i ? ' ⚔' : ''}</span>
+                  <span>
+                    {itemName(it.defId)}{it.strength ? ` ×${it.strength}` : ''}{it.potionType ? ` (зелье ${it.potionType})` : ''}{selectedUnit.itemInUse === i ? ' ⚔' : ''}
+                    {#if itemBonusText(it.defId)}<small class="item-bonus">{itemBonusText(it.defId)}</small>{/if}
+                  </span>
                   <button onclick={() => onUseItem(i)} disabled={!isHumanTurn}>Исп.</button>
                   <button onclick={() => onDropItem(i)} disabled={!isHumanTurn}>Бросить</button>
                 </div>
               {/each}
             </div>
+            {#if carriedTreasure > 0}
+              <p class="treasure-note">Сокровищ в руках: <b>{carriedTreasure}</b> очков — засчитываются при выходе через портал.</p>
+            {/if}
           {/if}
         </section>
       {/if}
@@ -1542,6 +1593,10 @@
   section h4 { margin: 8px 0 4px; font-size: 0.8rem; color: #b8b8cc; }
   .statgrid { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 0.8rem; }
   .statgrid b { text-align: right; }
+  .statgrid b.stat-calc { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+  .statgrid b.stat-calc small { color: #9a9ab0; font-weight: 400; font-size: 0.68rem; }
+  .item-row small.item-bonus { display: block; color: #9a9ab0; font-size: 0.68rem; }
+  .treasure-note { margin: 8px 0 0; font-size: 0.75rem; color: #d8c88a; }
   .spellbook { max-height: 260px; overflow-y: auto; }
   .spell-row { display: flex; justify-content: space-between; width: 100%; margin-bottom: 3px; text-align: left; }
   .spell-row.selected { border-color: #ffd040; background: #2e2a1e; }

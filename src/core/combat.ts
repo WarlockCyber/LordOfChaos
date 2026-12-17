@@ -24,29 +24,84 @@ function conRatio(unit: Unit): number {
   return ratio < 1 ? 1 : ratio;
 }
 
-export function effectiveCombat(unit: Unit): number {
-  let basis = unit.combat;
-  if (unit.potionType === 1 || unit.potionType === 6) basis += 20;
+/** Breakdown of an effective stat: base + item + other bonuses, then wound scaling. */
+export interface StatParts {
+  /** Base stat of the unit. */
+  base: number;
+  /** Bonus from a held/picked-up item (weapon for attack, best shield for defence). */
+  item: number;
+  /** Name of the item that provides the `item` bonus, if any. */
+  itemName: string | null;
+  /** Bonus from potions and temporary effects (Magic Shield, potion). */
+  other: number;
+  /** Sum before wound scaling. */
+  total: number;
+  /** Wound scaling divisor (maxCon / con). */
+  conRatio: number;
+  /** Final effective value used by the rules (min 1). */
+  effective: number;
+}
+
+export function combatParts(unit: Unit): StatParts {
+  const base = unit.combat;
+  let item = 0;
+  let itemName: string | null = null;
   if (hasFlag(unit.flags, 'weapons') && unit.itemInUse >= 0) {
     const def = itemDef(unit, unit.itemInUse);
-    if (def && def.usable && !def.ranged) basis += def.combat;
+    if (def && def.usable && !def.ranged && def.combat > 0) {
+      item = def.combat;
+      itemName = def.name;
+    }
   }
-  return Math.max(1, Math.floor(basis / conRatio(unit)));
+  const other = unit.potionType === 1 || unit.potionType === 6 ? 20 : 0;
+  const total = base + item + other;
+  const ratio = conRatio(unit);
+  return {
+    base,
+    item,
+    itemName,
+    other,
+    total,
+    conRatio: ratio,
+    effective: Math.max(1, Math.floor(total / ratio)),
+  };
+}
+
+export function defenceParts(unit: Unit): StatParts {
+  const base = unit.defence;
+  let item = 0;
+  let itemName: string | null = null;
+  if (hasFlag(unit.flags, 'weapons')) {
+    for (const it of unit.items) {
+      const def = ITEMS[it.defId];
+      if (def && def.usable && def.defence > item) {
+        item = def.defence;
+        itemName = def.name;
+      }
+    }
+  }
+  let other = 0;
+  if (unit.potionType === 2 || unit.potionType === 6) other += 25;
+  if (unit.kind === 'wizard' && unit.shieldTurns > 0) other += unit.shieldBonus;
+  const total = base + item + other;
+  const ratio = conRatio(unit);
+  return {
+    base,
+    item,
+    itemName,
+    other,
+    total,
+    conRatio: ratio,
+    effective: Math.max(1, Math.floor(total / ratio)),
+  };
+}
+
+export function effectiveCombat(unit: Unit): number {
+  return combatParts(unit).effective;
 }
 
 export function effectiveDefence(unit: Unit): number {
-  let basis = unit.defence;
-  if (unit.potionType === 2 || unit.potionType === 6) basis += 25;
-  if (hasFlag(unit.flags, 'weapons')) {
-    let best = 0;
-    for (const it of unit.items) {
-      const def = ITEMS[it.defId];
-      if (def && def.usable && def.defence > best) best = def.defence;
-    }
-    basis += best;
-  }
-  if (unit.kind === 'wizard' && unit.shieldTurns > 0) basis += unit.shieldBonus;
-  return Math.max(1, Math.floor(basis / conRatio(unit)));
+  return defenceParts(unit).effective;
 }
 
 /** Ranged attack value for a dragon or bow. */

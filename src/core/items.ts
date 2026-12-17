@@ -31,6 +31,13 @@ export const ITEMS: Record<string, ItemDef> = {
   chest: I({ id: 'chest', name: 'Сундук', weight: 12, combat: 0, defence: 0, thrown: 0 }),
 };
 
+/** Total treasure value carried by a unit (counted as score on portal exit). */
+export function treasureValue(items: { defId: string }[]): number {
+  let total = 0;
+  for (const it of items) total += ITEMS[it.defId]?.treasure ?? 0;
+  return total;
+}
+
 export function makeItem(defId: string, extra: Partial<Item> = {}): Item {
   return { defId, ...extra };
 }

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createGame, endTurn, moveUnit, mountUnit, dismountUnit, useItem, castSpell, aiTakeTurn, startPlayerTurn, neutralTakeTurn } from '../src/core/state';
 import { CREATURES } from '../src/core/creatures';
 import { SPELL_IDS } from '../src/core/spells';
+import { combatParts, defenceParts } from '../src/core/combat';
+import { treasureValue } from '../src/core/items';
 import type { GameState, Unit } from '../src/core/types';
 import {
   createCampaign,
@@ -361,5 +363,36 @@ describe('neutral creatures', () => {
     endTurn(s);
     endTurn(s);
     expect(wizard.con < before || !wizard.alive).toBe(true);
+  });
+});
+
+
+describe('stat breakdown from items', () => {
+  it('shows weapon and shield bonuses separately from the base stat', () => {
+    const s = createGame('many_coloured_land', 1, { players: 2 });
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    w.items = [{ defId: 'sword' }, { defId: 'shield' }, { defId: 'magic_shield' }];
+    w.itemInUse = 0;
+    const c = combatParts(w);
+    expect(c.base).toBe(5);
+    expect(c.item).toBe(10);
+    expect(c.itemName).toBe('Меч');
+    expect(c.total).toBe(15);
+    expect(c.effective).toBe(15);
+    const d = defenceParts(w);
+    expect(d.base).toBe(5);
+    expect(d.item).toBe(26); // best shield in the inventory
+    expect(d.itemName).toBe('Магический щит');
+    expect(d.effective).toBe(31);
+    // Wounds divide the total, and the breakdown reflects it.
+    w.con = Math.floor(w.maxCon / 3);
+    const wounded = combatParts(w);
+    expect(wounded.conRatio).toBeGreaterThan(1);
+    expect(wounded.effective).toBe(Math.max(1, Math.floor(wounded.total / wounded.conRatio)));
+  });
+
+  it('counts treasure value of carried gems and gold', () => {
+    expect(treasureValue([{ defId: 'gems' }, { defId: 'gold' }, { defId: 'sword' }])).toBe(28);
+    expect(treasureValue([])).toBe(0);
   });
 });
