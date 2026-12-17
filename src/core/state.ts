@@ -10,6 +10,7 @@ import {
   smashTerrain,
 } from './combat';
 import { ITEMS } from './items';
+import { ALCHEMY_AP, alchemyManaFor } from './alchemy';
 import { distance, parseMap, wrap } from './map';
 import { createRng, type Rng } from './rng';
 import { getScenario } from './scenarios';
@@ -1081,6 +1082,70 @@ export function applyPotion(state: GameState, unit: Unit, type: number, strength
   if (type === 3) unit.invisible = true;
   if (type === 5) unit.flying = true;
   log(state, `${unit.name} выпивает зелье (тип ${type}, ${unit.potionTurns} ходов).`, 'info');
+}
+
+// ---------------------------------------------------------------------------
+// Cauldron: brewing potions and alchemy
+// ---------------------------------------------------------------------------
+
+/** Whether the unit stands on a cauldron tile (the alchemy workplace). */
+export function isOnCauldron(state: GameState, unit: Unit): boolean {
+  return cellOf(state, unit.x, unit.y) === 'cauldron';
+}
+
+/** A wizard of the current player can open the cauldron menu from this tile. */
+export function canUseCauldron(state: GameState, unitId: number): boolean {
+  const unit = findUnit(state, unitId);
+  return (
+    !!unit &&
+    unit.alive &&
+    unit.kind === 'wizard' &&
+    unit.owner === state.currentPlayer &&
+    isOnCauldron(state, unit)
+  );
+}
+
+/**
+ * Brew one potion at the cauldron from a known potion spell. Uses the same
+ * rules as casting that spell (8 AP, mana, spell level -> strength).
+ */
+export function brewPotion(state: GameState, unitId: number, spellId: string): ActionResult {
+  if (state.phase !== 'playing') return fail('Игра окончена.');
+  const unit = findUnit(state, unitId);
+  if (!unit || !unit.alive) return fail('Юнит не найден.');
+  if (unit.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  if (unit.kind !== 'wizard') return fail('Зелья варят только волшебники.');
+  if (!isOnCauldron(state, unit)) return fail('Нужно стоять на клетке с котлом.');
+  const spell = SPELLS[spellId];
+  if (!spell || spell.category !== 'potion') return fail('Это заклинание не варит зелье.');
+  if (unit.items.length >= 4) return fail('Руки заняты.');
+  return castSpell(state, unitId, spellId);
+}
+
+/** Melt one treasure item into mana at the cauldron (4 AP). */
+export function transmuteItem(state: GameState, unitId: number, itemIndex: number): ActionResult {
+  if (state.phase !== 'playing') return fail('Игра окончена.');
+  const unit = findUnit(state, unitId);
+  if (!unit || !unit.alive) return fail('Юнит не найден.');
+  if (unit.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  if (unit.kind !== 'wizard') return fail('Алхимией занимаются только волшебники.');
+  if (!isOnCauldron(state, unit)) return fail('Нужно стоять на клетке с котлом.');
+  const item = unit.items[itemIndex];
+  if (!item) return fail('Такого предмета нет.');
+  const gain = alchemyManaFor(item.defId);
+  if (gain <= 0) return fail('Этот предмет нельзя переплавить.');
+  if (unit.mana === undefined || unit.maxMana === undefined) return fail('У юнита нет маны.');
+  if (unit.mana >= unit.maxMana) return fail('Мана уже полна.');
+  if (unit.ap < ALCHEMY_AP) return fail('Не хватает AP.');
+  unit.ap -= ALCHEMY_AP;
+  const restored = Math.min(gain, unit.maxMana - unit.mana);
+  unit.mana += restored;
+  const def = ITEMS[item.defId];
+  unit.items.splice(itemIndex, 1);
+  if (unit.itemInUse === itemIndex) unit.itemInUse = -1;
+  else if (unit.itemInUse > itemIndex) unit.itemInUse -= 1;
+  log(state, `${unit.name} переплавляет ${def?.name ?? item.defId} в ману (+${restored}).`, 'info');
+  return ok();
 }
 
 // ---------------------------------------------------------------------------

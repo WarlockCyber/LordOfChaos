@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, endTurn, moveUnit, mountUnit, dismountUnit, useItem, castSpell, aiTakeTurn, startPlayerTurn, neutralTakeTurn } from '../src/core/state';
+import { createGame, endTurn, moveUnit, mountUnit, dismountUnit, useItem, castSpell, aiTakeTurn, startPlayerTurn, neutralTakeTurn, brewPotion, transmuteItem, canUseCauldron, isOnCauldron } from '../src/core/state';
 import { CREATURES } from '../src/core/creatures';
 import { SPELL_IDS } from '../src/core/spells';
 import { combatParts, defenceParts } from '../src/core/combat';
 import { treasureValue } from '../src/core/items';
+import { alchemyManaFor } from '../src/core/alchemy';
 import type { GameState, Unit } from '../src/core/types';
 import {
   createCampaign,
@@ -394,5 +395,62 @@ describe('stat breakdown from items', () => {
   it('counts treasure value of carried gems and gold', () => {
     expect(treasureValue([{ defId: 'gems' }, { defId: 'gold' }, { defId: 'sword' }])).toBe(28);
     expect(treasureValue([])).toBe(0);
+  });
+});
+
+
+describe('cauldron alchemy', () => {
+  function onCauldron(): { s: GameState; w: Unit } {
+    const s = createGame('many_coloured_land', 3, { players: 2 });
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    s.terrain[w.y * s.width + w.x] = 'cauldron';
+    w.ap = 34;
+    w.mana = 10;
+    w.spellLevels![SPELL_IDS.indexOf('healing_potion')] = 2;
+    w.items = [{ defId: 'gold' }, { defId: 'gems' }, { defId: 'sword' }];
+    w.itemInUse = 2;
+    return { s, w };
+  }
+
+  it('only allows the cauldron menu while standing on a cauldron', () => {
+    const s = createGame('many_coloured_land', 3, { players: 2 });
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    expect(isOnCauldron(s, w)).toBe(false);
+    expect(canUseCauldron(s, w.id)).toBe(false);
+    expect(brewPotion(s, w.id, 'healing_potion').ok).toBe(false);
+    expect(transmuteItem(s, w.id, 0).ok).toBe(false);
+    s.terrain[w.y * s.width + w.x] = 'cauldron';
+    expect(canUseCauldron(s, w.id)).toBe(true);
+  });
+
+  it('brews a potion from a known recipe at the cauldron', () => {
+    const { s, w } = onCauldron();
+    const res = brewPotion(s, w.id, 'healing_potion');
+    expect(res.ok).toBe(true);
+    expect(w.items.some((it) => it.defId === 'potion' && it.potionType === 7)).toBe(true);
+    expect(w.spellLevels![SPELL_IDS.indexOf('healing_potion')]).toBe(1);
+    expect(w.ap).toBe(26);
+    // A non-potion spell is rejected by the cauldron menu.
+    expect(brewPotion(s, w.id, 'magic_bolt').ok).toBe(false);
+  });
+
+  it('transmutes treasure into mana and respects AP, full mana and item types', () => {
+    const { s, w } = onCauldron();
+    const goldIndex = w.items.findIndex((it) => it.defId === 'gold');
+    expect(alchemyManaFor('gold')).toBe(15);
+    const res = transmuteItem(s, w.id, goldIndex);
+    expect(res.ok).toBe(true);
+    expect(w.mana).toBe(25);
+    expect(w.ap).toBe(30);
+    expect(w.items.some((it) => it.defId === 'gold')).toBe(false);
+    // The weapon cannot be melted.
+    expect(transmuteItem(s, w.id, w.items.findIndex((it) => it.defId === 'sword')).ok).toBe(false);
+    // Mana is capped by maxMana.
+    w.mana = w.maxMana! - 5;
+    expect(transmuteItem(s, w.id, w.items.findIndex((it) => it.defId === 'gems')).ok).toBe(true);
+    expect(w.mana).toBe(w.maxMana);
+    // Full mana rejects further transmutations.
+    w.items.push({ defId: 'ring' });
+    expect(transmuteItem(s, w.id, w.items.length - 1).ok).toBe(false);
   });
 });

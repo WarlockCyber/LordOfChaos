@@ -17,7 +17,11 @@
     reachableTiles,
     mountUnit,
     dismountUnit,
+    canUseCauldron,
+    brewPotion,
+    transmuteItem,
   } from './core/state';
+  import { ALCHEMY_RECIPES, ALCHEMY_AP, alchemyManaFor } from './core/alchemy';
   import type { GameState } from './core/types';
   import { hasFlag } from './core/creatures';
   import { SPELL_IDS, SPELLS, spellRange } from './core/spells';
@@ -96,6 +100,8 @@
   let hostEl = $state<HTMLDivElement | undefined>(undefined);
   let design = $state<DesignState>(presetDesign());
   let showDesigner = $state(false);
+  let showCauldron = $state(false);
+  let cauldronMessage = $state('');
   // Campaign runs (persisted in localStorage): same wizard across scenarios.
   let campaign = $state<CampaignState | null>(readCampaign());
   let campaignMode = $state(false);
@@ -160,6 +166,9 @@
   let combatInfo = $derived(selectedUnit ? combatParts(selectedUnit) : null);
   let defenceInfo = $derived(selectedUnit ? defenceParts(selectedUnit) : null);
   let carriedTreasure = $derived(selectedUnit ? treasureValue(selectedUnit.items) : 0);
+  let selectedOnCauldron = $derived(
+    !!game && !!selectedUnit && canUseCauldron(game, selectedUnit.id),
+  );
   let mountCandidate = $derived.by(() => {
     if (!game || !selectedUnit) return null;
     if (!isHumanTurn || selectedUnit.riding != null || selectedUnit.flying) return null;
@@ -180,6 +189,17 @@
     return SPELL_IDS.map((id, index) => ({ id, index, def: SPELLS[id], level: u.spellLevels![index] ?? 0 })).filter(
       (s) => s.level > 0,
     );
+  });
+
+  let cauldronPotions = $derived(mySpells.filter((sp) => sp.def.category === 'potion'));
+  let cauldronTreasures = $derived.by(() => {
+    if (!selectedUnit) return [];
+    const out: { index: number; defId: string; name: string; mana: number }[] = [];
+    selectedUnit.items.forEach((it, index) => {
+      const mana = alchemyManaFor(it.defId);
+      if (mana > 0) out.push({ index, defId: it.defId, name: itemName(it.defId), mana });
+    });
+    return out;
   });
 
   let renderer: GameView | null = null;
@@ -281,6 +301,8 @@
     } else if (e.key === 'Enter' && isHumanTurn) {
       e.preventDefault();
       onEndTurn();
+    } else if (e.key === 'Escape' && showCauldron) {
+      closeCauldron();
     } else if (e.key === 'Escape' && pendingSpell) {
       pendingSpell = null;
       message = '';
@@ -463,6 +485,8 @@
     saveMessage = '';
     busy = false;
     altDown = false;
+    showCauldron = false;
+    cauldronMessage = '';
     campaignOutcome = null;
     gameToken += 1;
     screen = 'game';
@@ -668,6 +692,8 @@
     gameToken += 1;
     busy = false;
     altDown = false;
+    showCauldron = false;
+    cauldronMessage = '';
     saveMessage = '';
     refreshSaveInfo();
     screen = 'menu';
@@ -876,6 +902,44 @@
 
   function itemName(defId: string): string {
     return ITEMS[defId]?.name ?? defId;
+  }
+
+  function openCauldron(): void {
+    if (!game || !selectedUnit || !isHumanTurn || !selectedOnCauldron) return;
+    cauldronMessage = '';
+    showCauldron = true;
+    sfx.play('click');
+  }
+
+  function closeCauldron(): void {
+    showCauldron = false;
+    cauldronMessage = '';
+  }
+
+  function onBrew(spellId: string): void {
+    if (!game || !selectedUnit || !isHumanTurn) return;
+    const res = brewPotion(game, selectedUnit.id, spellId);
+    if (res.ok) {
+      cauldronMessage = `Зелье сварено: ${SPELLS[spellId]?.name ?? spellId}.`;
+      sfx.play('item');
+      afterAction();
+    } else {
+      cauldronMessage = res.message ?? 'Не удалось сварить зелье.';
+      sfx.play('error');
+    }
+  }
+
+  function onTransmute(index: number): void {
+    if (!game || !selectedUnit || !isHumanTurn) return;
+    const res = transmuteItem(game, selectedUnit.id, index);
+    if (res.ok) {
+      cauldronMessage = 'Сокровище переплавлено в ману.';
+      sfx.play('item');
+      afterAction();
+    } else {
+      cauldronMessage = res.message ?? 'Не удалось переплавить.';
+      sfx.play('error');
+    }
   }
 
   function itemBonusText(defId: string): string {
@@ -1277,6 +1341,9 @@
             {:else if mountCandidate}
               <button onclick={onMountAlly} disabled={!isHumanTurn}>Сесть: {mountCandidate.name} (4 AP)</button>
             {/if}
+            {#if selectedOnCauldron}
+              <button class="cauldron-btn" onclick={openCauldron} disabled={!isHumanTurn}>Котёл: варить и алхимия</button>
+            {/if}
           </div>
           {#if selectedUnit.items.length > 0}
             <div class="items">
@@ -1327,6 +1394,80 @@
         {/each}
       </section>
     </aside>
+
+    {#if showCauldron && selectedUnit}
+      <div class="cauldron-overlay">
+        <button class="cauldron-backdrop" aria-label="Закрыть котёл" onclick={closeCauldron}></button>
+        <div class="cauldron-modal" role="dialog" aria-modal="true" aria-label="Котёл">
+          <header class="cauldron-head">
+            <div>
+              <h2>Магический котёл</h2>
+              <p class="cauldron-sub">
+                {selectedUnit.name} · мана {selectedUnit.mana ?? 0}/{selectedUnit.maxMana ?? 0} · AP {selectedUnit.ap}
+              </p>
+            </div>
+            <button class="cauldron-close" onclick={closeCauldron} aria-label="Закрыть">✕</button>
+          </header>
+
+          {#if !selectedOnCauldron}
+            <p class="muted">Волшебник должен стоять на клетке с котлом.</p>
+          {:else}
+            <section class="cauldron-section">
+              <h3>Сварить зелье</h3>
+              {#if cauldronPotions.length === 0}
+                <p class="muted">Волшебник не знает ни одного рецепта зелий — поднимите уровень зелья в книге заклинаний.</p>
+              {:else}
+                {#each cauldronPotions as sp}
+                  {@const cost = sp.def.manaBase * (sp.level + 1)}
+                  <div class="cauldron-row">
+                    <div class="cauldron-info">
+                      <b>{sp.def.name}</b>
+                      <small>ур. {sp.level} · сила {sp.level} · {sp.def.description}</small>
+                    </div>
+                    <button
+                      class="continue-btn"
+                      disabled={!isHumanTurn || selectedUnit.ap < 8 || (selectedUnit.mana ?? 0) < cost || selectedUnit.items.length >= 4}
+                      title={selectedUnit.items.length >= 4 ? 'Руки заняты (максимум 4 предмета)' : `8 AP + ${cost} маны`}
+                      onclick={() => onBrew(sp.id)}
+                    >Сварить · {cost} маны</button>
+                  </div>
+                {/each}
+              {/if}
+            </section>
+
+            <section class="cauldron-section">
+              <h3>Алхимия: сокровища → мана</h3>
+              <p class="cauldron-rates">
+                {#each ALCHEMY_RECIPES as r}
+                  <span>{r.name} → +{r.mana} маны ({r.ap} AP)</span>
+                {/each}
+              </p>
+              {#if cauldronTreasures.length === 0}
+                <p class="muted">В инвентаре нет золота, самоцветов или кольца для переплавки.</p>
+              {:else}
+                {#each cauldronTreasures as t (t.index)}
+                  <div class="cauldron-row">
+                    <div class="cauldron-info">
+                      <b>{t.name}</b>
+                      <small>+{t.mana} маны за {ALCHEMY_AP} AP</small>
+                    </div>
+                    <button
+                      class="continue-btn"
+                      disabled={!isHumanTurn || selectedUnit.ap < ALCHEMY_AP || (selectedUnit.mana ?? 0) >= (selectedUnit.maxMana ?? 0)}
+                      onclick={() => onTransmute(t.index)}
+                    >Переплавить</button>
+                  </div>
+                {/each}
+              {/if}
+            </section>
+          {/if}
+
+          {#if cauldronMessage}
+            <p class="cauldron-msg">{cauldronMessage}</p>
+          {/if}
+        </div>
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -1628,6 +1769,21 @@
   .brush-swatch { width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(255,255,255,.25); flex-shrink: 0; }
   .editor-text { width: 100%; box-sizing: border-box; margin-top: 8px; background: #14141f; color: #cfd4e6; border: 1px solid #2a2a44; border-radius: 6px; padding: 8px; font-family: ui-monospace, monospace; font-size: 0.72rem; }
   .map { touch-action: manipulation; }
+  .cauldron-overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; }
+  .cauldron-backdrop { position: absolute; inset: 0; background: rgba(4, 3, 10, 0.72); border: none; cursor: pointer; padding: 0; }
+  .cauldron-modal { position: relative; width: min(560px, 92vw); max-height: 86vh; overflow-y: auto; background: linear-gradient(180deg, #1b1730 0%, #14111f 100%); border: 1px solid #6a4ab0; border-radius: 12px; box-shadow: 0 0 40px rgba(150, 80, 255, 0.35), 0 18px 50px rgba(0,0,0,0.7); padding: 16px 18px; color: #e6e6ee; }
+  .cauldron-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; border-bottom: 1px solid #2c2548; padding-bottom: 10px; margin-bottom: 12px; }
+  .cauldron-head h2 { margin: 0; font-size: 1.15rem; color: #e0b8ff; text-shadow: 0 0 14px rgba(180, 100, 255, 0.5); }
+  .cauldron-sub { margin: 4px 0 0; font-size: 0.78rem; color: #9a94b8; }
+  .cauldron-close { background: #241c3a; color: #cfc4e8; border: 1px solid #4a3c74; border-radius: 6px; width: 30px; height: 30px; cursor: pointer; font-size: 0.9rem; }
+  .cauldron-close:hover { background: #32274f; }
+  .cauldron-section { margin-bottom: 14px; }
+  .cauldron-section h3 { margin: 0 0 8px; font-size: 0.9rem; color: #ffd86a; }
+  .cauldron-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; margin-bottom: 6px; background: #1c1830; border: 1px solid #2f2850; border-radius: 8px; }
+  .cauldron-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 0.82rem; }
+  .cauldron-info small { color: #9a94b8; font-size: 0.72rem; }
+  .cauldron-rates { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 8px; font-size: 0.74rem; color: #b8a8d8; }
+  .cauldron-msg { margin: 8px 0 0; padding: 6px 8px; background: #2a2040; border: 1px solid #5a44a0; border-radius: 6px; font-size: 0.8rem; color: #d8c8ff; }
 
   @media (max-width: 800px) {
     .game { flex-direction: column; }
