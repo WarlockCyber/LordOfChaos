@@ -49,6 +49,18 @@ function makeWhiteTexture(): THREE.CanvasTexture<AnyTexSource> {
   return makeCanvasTexture(canvas);
 }
 
+/**
+ * Visual ground height for a terrain cell. Tiles that are drawn as a low
+ * floor with a model on top (door, portal, cauldron, forest) must use the
+ * floor height for units, or a unit walking onto them would step up like a
+ * staircase.
+ */
+function groundElevation(id: TerrainId | undefined): number {
+  let base: TerrainId = id ?? 'floor';
+  if (base === 'door' || base === 'portal' || base === 'cauldron' || base === 'forest') base = 'floor';
+  return Math.max(0.06, TERRAIN[base]?.elevation ?? 0.1);
+}
+
 function ownerColor(state: GameState, owner: number): number {
   if (owner === 0) return 0x9a9a9a;
   return state.players.find((p) => p.id === owner)?.color ?? 0xffffff;
@@ -71,6 +83,18 @@ interface ItemView {
   baseY: number;
   phase: number;
 }
+
+interface DoorView {
+  group: THREE.Group;
+  /** Hinged leaf node inside the arch model (null when the model has none). */
+  leaf: THREE.Object3D | null;
+  /** Current opening angle in radians (0 = closed). */
+  angle: number;
+  /** Target opening angle (0 or OPEN_RADIANS). */
+  target: number;
+}
+
+const DOOR_OPEN_ANGLE = -1.85;
 
 interface UnitView {
   unitId: number;
@@ -144,6 +168,10 @@ export class ThreeRenderer implements GameView {
   private mapH = 36;
   private baseZoom = 1;
   private userZoom = 1;
+  /** Continuous camera yaw in radians (0 = front, PI/2 = right, PI = back, 3PI/2 = left). */
+  private camAngle = 0;
+  /** Target camera yaw; the camera eases toward it each frame. */
+  private camTargetAngle = 0;
   private lastState: GameState | null = null;
   private lastOpts: RenderOptions | null = null;
   private unsubscribeModels: (() => void) | null = null;
@@ -154,7 +182,7 @@ export class ThreeRenderer implements GameView {
   private pendingSpawn = new Map<number, number>();
   private decorInstances = new Map<string, { mesh: THREE.InstancedMesh; base: THREE.Matrix4 }>();
   private cauldronViews = new Map<number, CauldronView>();
-  private doorViews = new Map<number, THREE.Group>();
+  private doorViews = new Map<number, DoorView>();
   private fireViews = new Map<number, FireView>();
 
   async init(host: HTMLElement): Promise<void> {
@@ -371,14 +399,15 @@ export class ThreeRenderer implements GameView {
         doorCells.push({ index: cell.index, x: x - offX, y: ground, z: y - offZ, angle });
       }
     }
-    // Doors: cloned wall_doorway model oriented along the adjacent walls.
+    // Doors: cloned wall_doorway model oriented along the adjacent walls; the
+    // hinged leaf swings open when a living unit is on or next to the door.
     const activeDoors = new Set<number>();
     for (const d of doorCells) {
-      let group = this.doorViews.get(d.index);
-      if (!group) {
+      let view = this.doorViews.get(d.index);
+      if (!view) {
         const asset = modelLibrary.get('door_wall');
         if (!asset) continue;
-        group = cloneSkeleton(asset.scene) as THREE.Group;
+        const group = cloneSkeleton(asset.scene) as THREE.Group;
         group.traverse((o) => {
           const mesh = o as THREE.Mesh;
           if (!mesh.isMesh) return;
@@ -386,16 +415,24 @@ export class ThreeRenderer implements GameView {
           mesh.receiveShadow = true;
           mesh.frustumCulled = false;
         });
+        const leaf = group.getObjectByName('wall_doorway_door') ?? null;
+        view = { group, leaf, angle: 0, target: 0 };
         this.scene.add(group);
-        this.doorViews.set(d.index, group);
+        this.doorViews.set(d.index, view);
       }
-      group.visible = true;
-      group.position.set(d.x, d.y, d.z);
-      group.rotation.y = d.angle;
+      const wx = d.index % w;
+      const wy = Math.floor(d.index / w);
+      const open = state.units.some(
+        (u) => u.alive && distance(w, state.height, wx, wy, u.x, u.y) < 4,
+      );
+      view.target = open ? DOOR_OPEN_ANGLE : 0;
+      view.group.visible = true;
+      view.group.position.set(d.x, d.y, d.z);
+      view.group.rotation.y = d.angle;
       activeDoors.add(d.index);
     }
-    for (const [idx, group] of this.doorViews) {
-      if (!activeDoors.has(idx)) group.visible = false;
+    for (const [idx, view] of this.doorViews) {
+      if (!activeDoors.has(idx)) view.group.visible = false;
     }
     // Burning cells: layered animated flames, embers, smoke and ground glow.
     if (this.glowTexture) {
@@ -577,6 +614,8 @@ export class ThreeRenderer implements GameView {
     }
     this.fx?.update(now, dt);
     if (this.portalView && this.portalView.group.visible) this.portalView.update(now, dt);
+    this.updateCameraRotation(dt);
+    this.updateDoors(dt);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -770,7 +809,8 @@ export class ThreeRenderer implements GameView {
     cam.left = -halfH * aspect;
     cam.right = halfH * aspect;
     // Compute the fit zoom with the camera looking at the map centre.
-    cam.position.set(CAM_OFFSET.x, CAM_OFFSET.y, CAM_OFFSET.z);
+    const off = this.cameraOffset();
+    cam.position.set(off.x, off.y, off.z);
     cam.lookAt(0, 0, 0);
     cam.zoom = 1;
     cam.updateProjectionMatrix();
@@ -794,11 +834,74 @@ export class ThreeRenderer implements GameView {
         fy = 0.4;
       }
     }
-    cam.position.set(fx + CAM_OFFSET.x, fy + CAM_OFFSET.y, fz + CAM_OFFSET.z);
+    const off = this.cameraOffset();
+    cam.position.set(fx + off.x, fy + off.y, fz + off.z);
     cam.lookAt(fx, fy, fz);
     cam.zoom = this.baseZoom * this.userZoom;
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
+  }
+
+  /** Camera offset for the current yaw (front -> right -> back -> left). */
+  private cameraOffset(): THREE.Vector3 {
+    const theta = this.camAngle;
+    const c = Math.cos(theta);
+    const s = Math.sin(theta);
+    return new THREE.Vector3(
+      CAM_OFFSET.x * c + CAM_OFFSET.z * s,
+      CAM_OFFSET.y,
+      -CAM_OFFSET.x * s + CAM_OFFSET.z * c,
+    );
+  }
+
+  /** Rotate the camera one quarter turn clockwise (dir=1) or counter-clockwise. */
+  rotateView(dir: 1 | -1): void {
+    this.camTargetAngle += dir * (Math.PI / 2);
+  }
+
+  /** Ease the camera toward the target yaw; called every animation frame. */
+  private updateCameraRotation(dt: number): void {
+    const diff = this.camTargetAngle - this.camAngle;
+    if (Math.abs(diff) < 0.0005) {
+      if (this.camAngle !== this.camTargetAngle) {
+        this.camAngle = this.camTargetAngle;
+        this.updateCamera();
+        this.updatePortalOrientation();
+      }
+      return;
+    }
+    // Critically-damped exponential ease (~0.25 s to settle).
+    const k = 1 - Math.exp(-dt * 11);
+    this.camAngle += diff * k;
+    if (Math.abs(this.camTargetAngle - this.camAngle) < 0.002) this.camAngle = this.camTargetAngle;
+    this.updateCamera();
+    this.updatePortalOrientation();
+  }
+
+  /** Ease door leaves toward their open/closed target angle. */
+  private updateDoors(dt: number): void {
+    const k = 1 - Math.exp(-dt * 10);
+    for (const view of this.doorViews.values()) {
+      if (!view.group.visible || !view.leaf) continue;
+      const diff = view.target - view.angle;
+      if (Math.abs(diff) < 0.0005) {
+        if (view.angle !== view.target) view.angle = view.target;
+      } else {
+        view.angle += diff * k;
+        if (Math.abs(view.target - view.angle) < 0.002) view.angle = view.target;
+      }
+      view.leaf.rotation.y = view.angle;
+    }
+  }
+
+  viewAngle(): number {
+    const q = Math.round(this.camTargetAngle / (Math.PI / 2));
+    return ((q % 4) + 4) % 4;
+  }
+
+  private updatePortalOrientation(): void {
+    if (!this.portalView) return;
+    this.portalView.group.rotation.y = this.camAngle;
   }
 
   /** Compute the zoom at which the whole map fits the viewport. */
@@ -1033,7 +1136,7 @@ export class ThreeRenderer implements GameView {
     const w = state.width;
     const h = state.height;
     const tile = state.terrain[y * w + x];
-    const elev = Math.max(0.06, TERRAIN[tile]?.elevation ?? 0.1);
+    const elev = groundElevation(tile);
     return new THREE.Vector3(x - (w - 1) / 2, elev + (flying ? 1.0 : 0), y - (h - 1) / 2);
   }
 
@@ -1257,7 +1360,7 @@ export class ThreeRenderer implements GameView {
             const w = this.lastState.width;
             const h = this.lastState.height;
             const tile = this.lastState.terrain[ev.toY * w + ev.toX];
-            const elev = Math.max(0.06, TERRAIN[tile]?.elevation ?? 0.1);
+            const elev = groundElevation(tile);
             const z = elev + (view.flying ? 1.0 : 0);
             const px = ev.toX - (w - 1) / 2;
             const pz = ev.toY - (h - 1) / 2;
@@ -1432,6 +1535,7 @@ export class ThreeRenderer implements GameView {
       const floorElev = Math.max(0.06, TERRAIN.floor.elevation);
       this.portalView.group.visible = true;
       this.portalView.group.position.set(portal.x - offX, floorElev, portal.y - offZ);
+      this.portalView.group.rotation.y = this.camAngle;
     } else if (this.portalView) {
       this.portalView.group.visible = false;
     }
@@ -1441,7 +1545,7 @@ export class ThreeRenderer implements GameView {
     if (this.reachMesh && opts.reachable) {
       for (const node of opts.reachable.values()) {
         const tile = state.terrain[node.y * w + node.x];
-        const elev = Math.max(0.06, TERRAIN[tile].elevation) + 0.05;
+        const elev = groundElevation(tile) + 0.05;
         this.tmpPos.set(node.x - offX, elev, node.y - offZ);
         this.tmpScale.set(1, 1, 1);
         this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
@@ -1467,7 +1571,7 @@ export class ThreeRenderer implements GameView {
             const D = distance(w, h, selected.x, selected.y, x, y);
             if (D <= range && D > 0) {
               const tile = state.terrain[y * w + x];
-              const elev = Math.max(0.06, TERRAIN[tile].elevation) + 0.045;
+              const elev = groundElevation(tile) + 0.045;
               this.tmpPos.set(x - offX, elev, y - offZ);
               this.tmpScale.set(1, 1, 1);
               this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
@@ -1505,7 +1609,7 @@ export class ThreeRenderer implements GameView {
         iv = this.createItemView(wantedKey, it.defId, artKey, modelDef, modelAsset);
         this.itemViews[itemCursor] = iv;
       }
-      const elev = Math.max(0.06, TERRAIN[state.terrain[it.y * w + it.x]].elevation);
+      const elev = groundElevation(state.terrain[it.y * w + it.x]);
       iv.root.visible = true;
       iv.baseY = elev + 0.02;
       iv.root.position.set(it.x - offX, iv.baseY + 0.03, it.y - offZ);
@@ -1570,7 +1674,7 @@ export class ThreeRenderer implements GameView {
         }
       }
       const tile = state.terrain[u.y * w + u.x];
-      const groundElev = Math.max(0.06, TERRAIN[tile].elevation);
+      const groundElev = groundElevation(tile);
       const wx = u.x - offX;
       const wz = u.y - offZ;
       const y = groundElev + (u.flying ? 1.0 : 0);
@@ -1715,7 +1819,7 @@ export class ThreeRenderer implements GameView {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const wx = x - (this.mapW - 1) / 2;
     const wz = y - (this.mapH - 1) / 2;
-    const elev = Math.max(0.06, TERRAIN[this.lastTerrainAt(x, y)]?.elevation ?? 0.1);
+    const elev = groundElevation(this.lastTerrainAt(x, y));
     const v = new THREE.Vector3(wx, elev, wz).project(this.camera);
     return {
       x: rect.left + (v.x * 0.5 + 0.5) * rect.width,
@@ -1785,8 +1889,8 @@ export class ThreeRenderer implements GameView {
         this.scene.remove(view.group);
         view.dispose();
       }
-      for (const group of this.doorViews.values()) {
-        this.scene.remove(group);
+      for (const view of this.doorViews.values()) {
+        this.scene.remove(view.group);
       }
       for (const view of this.fireViews.values()) {
         this.scene.remove(view.group);

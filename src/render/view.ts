@@ -26,5 +26,9 @@ export interface GameView {
   cellToClient(x: number, y: number): { x: number; y: number } | null;
   /** Optional zoom control (used by the 3D view). */
   zoomBy?(factor: number): void;
+  /** Optional camera rotation by quarter turns (used by the 3D view). */
+  rotateView?(dir: 1 | -1): void;
+  /** Current camera quarter-turn index (0 = front, 1 = right, 2 = back, 3 = left). */
+  viewAngle?(): number;
   destroy(): void;
 }

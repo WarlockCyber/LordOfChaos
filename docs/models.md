@@ -92,7 +92,9 @@ Kay Lousberg, `public/models/kaykit/items/`, лицензия рядом:
 
 Дверь — низкая плитка пола и модель `wall_doorway.glb` поверх неё. Поворот
 подбирается по соседним стенам: если стены слева/справа — рамка идёт вдоль X,
-если сверху/снизу — вдоль Z. Лицензия: `public/models/kaykit/dungeon/LICENSE_KayKit_Dungeon.txt`.
+если сверху/снизу — вдоль Z. Створка (`wall_doorway_door`) плавно
+распахивается, когда живой юнит стоит на двери или рядом с ней (D < 4), и
+закрывается, когда все отходят. Лицензия: `public/models/kaykit/dungeon/LICENSE_KayKit_Dungeon.txt`.
 
 Магический котёл (`createMagicalCauldron` в `src/render/cauldron.ts`) —
 чугунный котёл на трёх ножках с ручками, ободом и светящимся рунным кольцом;

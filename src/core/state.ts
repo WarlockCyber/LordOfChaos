@@ -16,7 +16,7 @@ import { getScenario } from './scenarios';
 import { SPELLS, SPELL_IDS, spellRange } from './spells';
 import { TERRAIN, TERRAIN_TO_CHAR } from './terrain';
 import type { CreatureDef, FireField, GameEvent, GameState, Player, ScenarioDef, Unit } from './types';
-import { cellOf, spellLineOfSight, unitAt } from './visibility';
+import { canSeeUnit, cellOf, hasLineOfSight, spellLineOfSight, unitAt } from './visibility';
 
 export interface ActionResult {
   ok: boolean;
@@ -543,6 +543,10 @@ export function endRound(state: GameState): void {
     }
   }
 
+  // Neutral creatures act at the end of the round when they see a unit.
+  neutralTakeTurn(state);
+  if (state.phase !== 'playing') return;
+
   state.turn += 1;
 
   // Portal timing.
@@ -830,6 +834,11 @@ export function moveUnit(state: GameState, unitId: number, tx: number, ty: numbe
   const unit = findUnit(state, unitId);
   if (!unit || !unit.alive) return fail('Юнит не найден.');
   if (unit.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  return moveUnitCore(state, unit, tx, ty);
+}
+
+/** Shared movement routine: used by players and by neutral creatures. */
+function moveUnitCore(state: GameState, unit: Unit, tx: number, ty: number): ActionResult {
   tx = wrap(tx, state.width);
   ty = wrap(ty, state.height);
   if (unit.x === tx && unit.y === ty) return ok();
@@ -894,6 +903,11 @@ export function melee(state: GameState, attackerId: number, targetId: number): A
   if (D >= 4) return fail('Цель не в соседней клетке.');
   if (attacker.ap < 8) return fail('Не хватает AP.');
   if (attacker.stamina < 8) return fail('Не хватает выносливости.');
+  return meleeCore(state, attacker, target);
+}
+
+/** Shared melee routine: used by players, AI and neutral creatures. */
+function meleeCore(state: GameState, attacker: Unit, target: Unit): ActionResult {
   const r = meleeAttack(state, attacker, target);
   if (r.blocked) return fail('Обычное оружие не ранит нежить.');
   emit(state, {
@@ -1793,6 +1807,102 @@ export function aiTakeTurn(state: GameState): void {
   }
   // End the AI turn automatically.
   if (state.phase === 'playing') endTurn(state);
+}
+
+// ---------------------------------------------------------------------------
+// Neutral (owner 0) creatures: passive until they see a player's unit
+// ---------------------------------------------------------------------------
+
+/** Whether a neutral creature can see a living non-neutral unit. */
+function neutralCanSee(state: GameState, observer: Unit, target: Unit): boolean {
+  if (!target.alive || target.owner === 0) return false;
+  if (!canSeeUnit(state, observer, target)) return false;
+  const D = distance(state.width, state.height, observer.x, observer.y, target.x, target.y);
+  if (D < 4) return true;
+  if (observer.flying) {
+    if (TERRAIN[cellOf(state, target.x, target.y)].indoor) return false;
+    return hasLineOfSight(state, observer.x, observer.y, target.x, target.y, 16);
+  }
+  return hasLineOfSight(state, observer.x, observer.y, target.x, target.y, 1);
+}
+
+/** Closest visible non-neutral unit for a neutral creature. */
+function nearestVisibleTarget(state: GameState, unit: Unit): Unit | undefined {
+  let best: Unit | undefined;
+  let bestScore = Infinity;
+  for (const u of state.units) {
+    if (!u.alive || u.owner === 0) continue;
+    if (!neutralCanSee(state, unit, u)) continue;
+    const D = distance(state.width, state.height, unit.x, unit.y, u.x, u.y);
+    // Prefer wizards slightly: removing them decides the scenario.
+    const score = D - (u.kind === 'wizard' ? 2 : 0);
+    if (score < bestScore) {
+      bestScore = score;
+      best = u;
+    }
+  }
+  return best;
+}
+
+/** Move a neutral creature toward a target (no turn-ownership check). */
+function stepTowardNeutral(state: GameState, unit: Unit, tx: number, ty: number): boolean {
+  const reach = reachableTiles(state, unit);
+  let bestKey: number | null = null;
+  let bestD = distance(state.width, state.height, unit.x, unit.y, tx, ty);
+  for (const [key, node] of reach) {
+    if (isHazardCell(state, node.x, node.y)) continue;
+    const D = distance(state.width, state.height, node.x, node.y, tx, ty);
+    if (D < bestD) {
+      bestD = D;
+      bestKey = key;
+    }
+  }
+  if (bestKey === null) return false;
+  const dest = reach.get(bestKey)!;
+  return moveUnitCore(state, unit, dest.x, dest.y).ok;
+}
+
+/** Neutral creatures act at the end of the round only when they see someone. */
+export function neutralTakeTurn(state: GameState): void {
+  if (state.phase !== 'playing') return;
+  const neutrals = state.units.filter((u) => u.alive && u.owner === 0);
+  if (neutrals.length === 0) return;
+
+  // Refresh AP/stamina for the neutral phase.
+  for (const u of neutrals) {
+    const maxAp = u.flying ? (u.apFly > 0 ? u.apFly : u.apGround * 2) : u.apGround;
+    u.ap = maxAp;
+    u.stamina = Math.min(u.maxStamina, u.stamina + Math.floor(u.maxStamina / 6));
+    u.engaged = false;
+  }
+
+  for (const unit of neutrals) {
+    if (!unit.alive || state.phase !== 'playing') continue;
+    const first = nearestVisibleTarget(state, unit);
+    if (!first) continue;
+
+    const tryAttack = (target: Unit): boolean => {
+      const D = distance(state.width, state.height, unit.x, unit.y, target.x, target.y);
+      if (D >= 4 || unit.ap < 8 || unit.stamina < 8) return false;
+      return meleeCore(state, unit, target).ok;
+    };
+
+    // Attack immediately if someone is already adjacent.
+    if (tryAttack(first)) continue;
+    if (!unit.alive) continue;
+
+    // Otherwise close in on the visible target, then strike.
+    for (let step = 0; step < 8; step++) {
+      if (!unit.alive || state.phase !== 'playing') break;
+      const target = nearestVisibleTarget(state, unit);
+      if (!target) break;
+      const D = distance(state.width, state.height, unit.x, unit.y, target.x, target.y);
+      if (D < 4) break;
+      if (!stepTowardNeutral(state, unit, target.x, target.y)) break;
+    }
+    const after = nearestVisibleTarget(state, unit);
+    if (after && unit.alive) tryAttack(after);
+  }
 }
 
 /** Visible terrain for the current player (fog of war helper). */

@@ -264,7 +264,16 @@
     if (screen !== 'game' || !game) return;
     if (e.key === 'Tab') {
       e.preventDefault();
-      cycleAlly(e.shiftKey ? -1 : 1);
+      if (viewMode === 'iso' && renderer?.rotateView) {
+        renderer.rotateView(e.shiftKey ? -1 : 1);
+        sfx.play('click');
+      } else {
+        cycleAlly(e.shiftKey ? -1 : 1);
+      }
+    } else if (e.key === 'q' || e.key === 'Q' || e.key === 'й' || e.key === 'Й') {
+      cycleAlly(-1);
+    } else if (e.key === 'e' || e.key === 'E' || e.key === 'у' || e.key === 'У') {
+      cycleAlly(1);
     } else if (e.key === 'Enter' && isHumanTurn) {
       e.preventDefault();
       onEndTurn();

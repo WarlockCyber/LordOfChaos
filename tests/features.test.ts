@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, endTurn, moveUnit, mountUnit, dismountUnit, useItem, castSpell, aiTakeTurn, startPlayerTurn } from '../src/core/state';
+import { createGame, endTurn, moveUnit, mountUnit, dismountUnit, useItem, castSpell, aiTakeTurn, startPlayerTurn, neutralTakeTurn } from '../src/core/state';
 import { CREATURES } from '../src/core/creatures';
 import { SPELL_IDS } from '../src/core/spells';
 import type { GameState, Unit } from '../src/core/types';
@@ -295,5 +295,71 @@ describe('smarter AI', () => {
     }
     aiTakeTurn(s);
     expect(s.fires.some((f) => f.x === ai.x && f.y === ai.y)).toBe(false);
+  });
+});
+
+
+describe('neutral creatures', () => {
+  function withNeutral(seed = 5): { s: GameState; neutral: Unit; wizard: Unit } {
+    const s = createGame('many_coloured_land', seed, { players: 2 });
+    // Remove scenario neutrals and place one goblin far from the wizards.
+    s.units = s.units.filter((u) => u.owner !== 0);
+    clear(s, 14, 2, 26, 12);
+    const neutral = spawn(s, 'goblin', 0, 22, 8);
+    const wizard = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    wizard.x = 20;
+    wizard.y = 8;
+    return { s, neutral, wizard };
+  }
+
+  it('stays passive when nobody is in its field of vision', () => {
+    const { s, neutral } = withNeutral();
+    // Move the wizard out of sight (neutral vision is 19, D for (2,14) is 34).
+    const wizard = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    wizard.x = 2;
+    wizard.y = 20;
+    const before = { x: neutral.x, y: neutral.y, con: wizard.con };
+    neutralTakeTurn(s);
+    expect({ x: neutral.x, y: neutral.y }).toEqual({ x: before.x, y: before.y });
+    expect(wizard.con).toBe(before.con);
+  });
+
+  it('moves toward and attacks a player unit that enters its sight', () => {
+    const { s, neutral, wizard } = withNeutral();
+    // Wizard already 2 cells away (D=4, visible, not adjacent).
+    const start = { x: neutral.x, y: neutral.y };
+    neutralTakeTurn(s);
+    const d = Math.min(Math.abs(neutral.x - wizard.x), 36 - Math.abs(neutral.x - wizard.x)) +
+      Math.min(Math.abs(neutral.y - wizard.y), 36 - Math.abs(neutral.y - wizard.y));
+    expect(d).toBeLessThan(2);
+    expect(wizard.con < wizard.maxCon || !wizard.alive || start.x !== neutral.x || start.y !== neutral.y).toBe(true);
+  });
+
+  it('attacks an opponent wizard as well as the player', () => {
+    const { s, neutral } = withNeutral();
+    const ai = s.units.find((u) => u.kind === 'wizard' && u.owner === 2)!;
+    // Move the player wizard away and put the AI wizard next to the neutral.
+    const player = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    player.x = 2;
+    player.y = 20;
+    ai.x = neutral.x + 1;
+    ai.y = neutral.y;
+    const before = ai.con;
+    neutralTakeTurn(s);
+    expect(ai.con < before || !ai.alive).toBe(true);
+  });
+
+  it('runs at the end of the round during endTurn', () => {
+    const { s, wizard } = withNeutral();
+    const ai = s.units.find((u) => u.kind === 'wizard' && u.owner === 2)!;
+    ai.x = 2;
+    ai.y = 20;
+    wizard.x = 21;
+    wizard.y = 8;
+    const before = wizard.con;
+    // Single-player-like two-player game: end both turns to finish the round.
+    endTurn(s);
+    endTurn(s);
+    expect(wizard.con < before || !wizard.alive).toBe(true);
   });
 });

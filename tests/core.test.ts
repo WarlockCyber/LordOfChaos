@@ -185,6 +185,9 @@ describe('turn flow', () => {
 
   it('opens the portal after the scenario delay', () => {
     const s = createGame('many_coloured_land', 11, { players: 1, ai: false });
+    // Keep the test focused on portal timing: neutral creatures would otherwise
+    // hunt the lone wizard at the end of each round.
+    s.units = s.units.filter((u) => u.owner !== 0);
     let guard = 0;
     while (!s.portal && guard < 100) {
       endTurn(s);
