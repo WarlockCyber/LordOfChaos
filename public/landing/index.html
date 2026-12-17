@@ -1,0 +1,1074 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lords of Chaos — ассеты для лэндинга</title>
+<style>
+  :root { --bg:#0b0b10; --panel:#12121a; --line:#23233a; --ink:#e6e6ee; --muted:#8a8aa2; --gold:#ffd040; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family: system-ui, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 32px 20px 64px; }
+  header h1 { margin:0 0 6px; color:var(--gold); letter-spacing:.08em; font-size:2rem; }
+  header p { margin:0 0 8px; color:var(--muted); }
+  nav { display:flex; flex-wrap:wrap; gap:10px; margin:18px 0 8px; }
+  nav a { color:var(--ink); text-decoration:none; border:1px solid var(--line); border-radius:999px; padding:4px 12px; font-size:.82rem; }
+  nav a:hover { border-color:var(--gold); color:var(--gold); }
+  section { margin-top: 34px; }
+  h2 { font-size:1.1rem; color:var(--gold); margin:0 0 12px; }
+  h3 { font-size:.92rem; color:#c8c8e0; margin:18px 0 8px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .hero-grid, .scene-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 12px; }
+  .card { margin:0; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px; }
+  .card.wide { }
+  .preview { display:flex; align-items:center; justify-content:center; background:#08080d; border-radius:6px; padding:8px; min-height:96px; }
+  .preview img { image-rendering: pixelated; max-width:100%; height:auto; }
+  .tile-preview { position:relative; }
+  .tile-preview .ink { position:absolute; opacity:.95; }
+  .iso-preview { min-height:120px; }
+  .unit-preview img, .item-preview img { width:96px; height:96px; object-fit:contain; }
+  .pattern-preview { min-height:140px; background-size: 128px 128px; background-repeat: repeat; image-rendering: pixelated; }
+  .scene-preview img, .hero-preview img { width:100%; height:auto; image-rendering: pixelated; border-radius:4px; }
+  figcaption { display:flex; flex-direction:column; gap:3px; font-size:.84rem; }
+  .meta { color:var(--muted); font-size:.74rem; }
+  .path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.7rem; color:#b8b8cc; background:#181824; border:1px solid var(--line); border-radius:4px; padding:2px 5px; cursor:pointer; overflow-wrap:anywhere; }
+  .path:hover { border-color:var(--gold); color:var(--gold); }
+  .note { color:var(--muted); font-size:.82rem; margin-top:8px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--gold); color:#151510; font-weight:600; padding:6px 14px; border-radius:6px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>LORDS OF CHAOS — ассеты для лэндинга</h1>
+    <p>Два пака: <b>HD</b> — детализированные CC0-тайлы Dungeon Crawl Stone Soup (стены, трава, вода, декор, сцена); ниже — <b>пиксель-графика ремейка</b> (тайлы, изометрия, юниты, предметы, паттерны). Оригинальные ассеты Mythos/Blade не используются.</p>
+    <p class="note">Клик по пути копирует его. Полный список файлов — <a href="manifest.json" style="color:var(--gold)">manifest.json</a>. Пересборка: <code>node scripts/export-landing-assets.mjs</code>.</p>
+    <nav>
+      <a href="#hd">HD-пак (CC0)</a>
+      <a href="#hero">Hero</a>
+      <a href="#tiles">Тайлы (сверху)</a>
+      <a href="#iso">Изометрия</a>
+      <a href="#units">Юниты</a>
+      <a href="#items">Предметы</a>
+      <a href="#patterns">Паттерны</a>
+      <a href="#scenes">Сцены</a>
+    </nav>
+  </header>
+  <section id="hd"><h2>HD-пак — Dungeon Crawl Stone Soup tiles (CC0, 32×32)</h2>
+      <p class="note">Красивые детализированные тайлы стен, травы, воды и декора. Лицензия CC0 1.0 (Dungeon Crawl Stone Soup tiles (github.com/crawl/tiles, CC0 1.0)), файлы <code>hd/LICENSE_CC0.txt</code> и <code>hd/manifest.json</code>.</p>
+      <h3>Готовая сцена</h3><div class="scene-grid"><figure class="card wide">
+        <div class="preview scene-preview"><img src="hd/scenes/scene-hd-1280.png" alt="HD-сцена 1280×896" loading="lazy" /></div>
+        <figcaption><b>HD-сцена 1280×896</b><span class="meta">1280×896</span>
+        <code class="path" data-copy="hd/scenes/scene-hd-1280.png">hd/scenes/scene-hd-1280.png</code></figcaption></figure></div>
+      <h3>Террейн — 16 типов (заливка и ink-слой)</h3><div class="grid"><figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/grass-128.png" alt="Трава" loading="lazy" />
+          
+        </div>
+        <figcaption><b>Трава</b><span class="meta">grass · 64 / 128 / 256 px</span>
+        <code class="path" data-copy="hd/tiles/topdown/grass-128.png">hd/tiles/topdown/grass-128.png</code>
+        </figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/tall_grass-128.png" alt="Высокая трава" loading="lazy" />
+          
+        </div>
+        <figcaption><b>Высокая трава</b><span class="meta">tall_grass · 64 / 128 / 256 px</span>
+        <code class="path" data-copy="hd/tiles/topdown/tall_grass-128.png">hd/tiles/topdown/tall_grass-128.png</code>
+        </figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/forest-128.png" alt="Лес" loading="lazy" />
+          <img class="ink" src="hd/tiles/ink/forest-128.png" alt="" loading="lazy" />
+        </div>
+        <figcaption><b>Лес</b><span class="meta">forest · 64 / 128 / 256 px · + ink-слой</span>
+        <code class="path" data-copy="hd/tiles/topdown/forest-128.png">hd/tiles/topdown/forest-128.png</code>
+        <code class="path" data-copy="hd/tiles/ink/forest-128.png">hd/tiles/ink/forest-128.png</code></figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/swamp-128.png" alt="Болото" loading="lazy" />
+          
+        </div>
+        <figcaption><b>Болото</b><span class="meta">swamp · 64 / 128 / 256 px</span>
+        <code class="path" data-copy="hd/tiles/topdown/swamp-128.png">hd/tiles/topdown/swamp-128.png</code>
+        </figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/water-128.png" alt="Вода" loading="lazy" />
+          
+        </div>
+        <figcaption><b>Вода</b><span class="meta">water · 64 / 128 / 256 px</span>
+        <code class="path" data-copy="hd/tiles/topdown/water-128.png">hd/tiles/topdown/water-128.png</code>
+        </figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/road-128.png" alt="Дорога" loading="lazy" />
+          
+        </div>
+        <figcaption><b>Дорога</b><span class="meta">road · 64 / 128 / 256 px</span>
+        <code class="path" data-copy="hd/tiles/topdown/road-128.png">hd/tiles/topdown/road-128.png</code>
+        </figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/floor-128.png" alt="Пол" loading="lazy" />
+          
+        </div>
+        <figcaption><b>Пол</b><span class="meta">floor · 64 / 128 / 256 px</span>
+        <code class="path" data-copy="hd/tiles/topdown/floor-128.png">hd/tiles/topdown/floor-128.png</code>
+        </figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/wall-128.png" alt="Стена" loading="lazy" />
+          
+        </div>
+        <figcaption><b>Стена</b><span class="meta">wall · 64 / 128 / 256 px</span>
+        <code class="path" data-copy="hd/tiles/topdown/wall-128.png">hd/tiles/topdown/wall-128.png</code>
+        </figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/door-128.png" alt="Дверь" loading="lazy" />
+          
+        </div>
+        <figcaption><b>Дверь</b><span class="meta">door · 64 / 128 / 256 px</span>
+        <code class="path" data-copy="hd/tiles/topdown/door-128.png">hd/tiles/topdown/door-128.png</code>
+        </figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/rock-128.png" alt="Скала" loading="lazy" />
+          <img class="ink" src="hd/tiles/ink/rock-128.png" alt="" loading="lazy" />
+        </div>
+        <figcaption><b>Скала</b><span class="meta">rock · 64 / 128 / 256 px · + ink-слой</span>
+        <code class="path" data-copy="hd/tiles/topdown/rock-128.png">hd/tiles/topdown/rock-128.png</code>
+        <code class="path" data-copy="hd/tiles/ink/rock-128.png">hd/tiles/ink/rock-128.png</code></figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/bridge-128.png" alt="Мост" loading="lazy" />
+          
+        </div>
+        <figcaption><b>Мост</b><span class="meta">bridge · 64 / 128 / 256 px</span>
+        <code class="path" data-copy="hd/tiles/topdown/bridge-128.png">hd/tiles/topdown/bridge-128.png</code>
+        </figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/vine-128.png" alt="Лозы" loading="lazy" />
+          <img class="ink" src="hd/tiles/ink/vine-128.png" alt="" loading="lazy" />
+        </div>
+        <figcaption><b>Лозы</b><span class="meta">vine · 64 / 128 / 256 px · + ink-слой</span>
+        <code class="path" data-copy="hd/tiles/topdown/vine-128.png">hd/tiles/topdown/vine-128.png</code>
+        <code class="path" data-copy="hd/tiles/ink/vine-128.png">hd/tiles/ink/vine-128.png</code></figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/fire-128.png" alt="Огонь" loading="lazy" />
+          <img class="ink" src="hd/tiles/ink/fire-128.png" alt="" loading="lazy" />
+        </div>
+        <figcaption><b>Огонь</b><span class="meta">fire · 64 / 128 / 256 px · + ink-слой</span>
+        <code class="path" data-copy="hd/tiles/topdown/fire-128.png">hd/tiles/topdown/fire-128.png</code>
+        <code class="path" data-copy="hd/tiles/ink/fire-128.png">hd/tiles/ink/fire-128.png</code></figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/blob-128.png" alt="Слизь" loading="lazy" />
+          
+        </div>
+        <figcaption><b>Слизь</b><span class="meta">blob · 64 / 128 / 256 px</span>
+        <code class="path" data-copy="hd/tiles/topdown/blob-128.png">hd/tiles/topdown/blob-128.png</code>
+        </figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/cauldron-128.png" alt="Котёл" loading="lazy" />
+          <img class="ink" src="hd/tiles/ink/cauldron-128.png" alt="" loading="lazy" />
+        </div>
+        <figcaption><b>Котёл</b><span class="meta">cauldron · 64 / 128 / 256 px · + ink-слой</span>
+        <code class="path" data-copy="hd/tiles/topdown/cauldron-128.png">hd/tiles/topdown/cauldron-128.png</code>
+        <code class="path" data-copy="hd/tiles/ink/cauldron-128.png">hd/tiles/ink/cauldron-128.png</code></figcaption>
+      </figure>
+<figure class="card">
+        <div class="preview tile-preview" style="background:#0c0c12">
+          <img src="hd/tiles/topdown/portal-128.png" alt="Портал" loading="lazy" />
+          <img class="ink" src="hd/tiles/ink/portal-128.png" alt="" loading="lazy" />
+        </div>
+        <figcaption><b>Портал</b><span class="meta">portal · 64 / 128 / 256 px · + ink-слой</span>
+        <code class="path" data-copy="hd/tiles/topdown/portal-128.png">hd/tiles/topdown/portal-128.png</code>
+        <code class="path" data-copy="hd/tiles/ink/portal-128.png">hd/tiles/ink/portal-128.png</code></figcaption>
+      </figure></div>
+      <h3>Варианты террейна и декор</h3><div class="grid"><figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/grass-1-128.png" alt="Трава (вариант 1)" loading="lazy" /></div>
+        <figcaption><b>Трава (вариант 1)</b><span class="meta">grass-1</span>
+        <code class="path" data-copy="hd/variants/grass-1-128.png">hd/variants/grass-1-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/grass-2-128.png" alt="Трава (вариант 2)" loading="lazy" /></div>
+        <figcaption><b>Трава (вариант 2)</b><span class="meta">grass-2</span>
+        <code class="path" data-copy="hd/variants/grass-2-128.png">hd/variants/grass-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/grass-flowers-blue-128.png" alt="Трава с синими цветами" loading="lazy" /></div>
+        <figcaption><b>Трава с синими цветами</b><span class="meta">grass-flowers-blue</span>
+        <code class="path" data-copy="hd/variants/grass-flowers-blue-128.png">hd/variants/grass-flowers-blue-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/grass-flowers-blue-2-128.png" alt="Трава с синими цветами 2" loading="lazy" /></div>
+        <figcaption><b>Трава с синими цветами 2</b><span class="meta">grass-flowers-blue-2</span>
+        <code class="path" data-copy="hd/variants/grass-flowers-blue-2-128.png">hd/variants/grass-flowers-blue-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/grass-flowers-red-128.png" alt="Трава с красными цветами" loading="lazy" /></div>
+        <figcaption><b>Трава с красными цветами</b><span class="meta">grass-flowers-red</span>
+        <code class="path" data-copy="hd/variants/grass-flowers-red-128.png">hd/variants/grass-flowers-red-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/grass-flowers-yellow-2-128.png" alt="Трава с жёлтыми цветами 2" loading="lazy" /></div>
+        <figcaption><b>Трава с жёлтыми цветами 2</b><span class="meta">grass-flowers-yellow-2</span>
+        <code class="path" data-copy="hd/variants/grass-flowers-yellow-2-128.png">hd/variants/grass-flowers-yellow-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/grass-dirt-128.png" alt="Трава с землёй" loading="lazy" /></div>
+        <figcaption><b>Трава с землёй</b><span class="meta">grass-dirt</span>
+        <code class="path" data-copy="hd/variants/grass-dirt-128.png">hd/variants/grass-dirt-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/grass-edge-128.png" alt="Край травы / земля" loading="lazy" /></div>
+        <figcaption><b>Край травы / земля</b><span class="meta">grass-edge</span>
+        <code class="path" data-copy="hd/variants/grass-edge-128.png">hd/variants/grass-edge-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/swamp-1-128.png" alt="Болото (вариант)" loading="lazy" /></div>
+        <figcaption><b>Болото (вариант)</b><span class="meta">swamp-1</span>
+        <code class="path" data-copy="hd/variants/swamp-1-128.png">hd/variants/swamp-1-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/bog-128.png" alt="Топь" loading="lazy" /></div>
+        <figcaption><b>Топь</b><span class="meta">bog</span>
+        <code class="path" data-copy="hd/variants/bog-128.png">hd/variants/bog-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/dirt-128.png" alt="Земля" loading="lazy" /></div>
+        <figcaption><b>Земля</b><span class="meta">dirt</span>
+        <code class="path" data-copy="hd/variants/dirt-128.png">hd/variants/dirt-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/cobble-2-128.png" alt="Брусчатка 2" loading="lazy" /></div>
+        <figcaption><b>Брусчатка 2</b><span class="meta">cobble-2</span>
+        <code class="path" data-copy="hd/variants/cobble-2-128.png">hd/variants/cobble-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/shallow-water-128.png" alt="Мелководье" loading="lazy" /></div>
+        <figcaption><b>Мелководье</b><span class="meta">shallow-water</span>
+        <code class="path" data-copy="hd/variants/shallow-water-128.png">hd/variants/shallow-water-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/deep-water-2-128.png" alt="Глубокая вода 2" loading="lazy" /></div>
+        <figcaption><b>Глубокая вода 2</b><span class="meta">deep-water-2</span>
+        <code class="path" data-copy="hd/variants/deep-water-2-128.png">hd/variants/deep-water-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/brick-brown-1-128.png" alt="Кирпичная стена 1" loading="lazy" /></div>
+        <figcaption><b>Кирпичная стена 1</b><span class="meta">brick-brown-1</span>
+        <code class="path" data-copy="hd/variants/brick-brown-1-128.png">hd/variants/brick-brown-1-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/brick-brown-2-128.png" alt="Кирпичная стена 2" loading="lazy" /></div>
+        <figcaption><b>Кирпичная стена 2</b><span class="meta">brick-brown-2</span>
+        <code class="path" data-copy="hd/variants/brick-brown-2-128.png">hd/variants/brick-brown-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/brick-brown-3-128.png" alt="Кирпичная стена 3" loading="lazy" /></div>
+        <figcaption><b>Кирпичная стена 3</b><span class="meta">brick-brown-3</span>
+        <code class="path" data-copy="hd/variants/brick-brown-3-128.png">hd/variants/brick-brown-3-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/brick-vines-1-128.png" alt="Стена в плюще 1" loading="lazy" /></div>
+        <figcaption><b>Стена в плюще 1</b><span class="meta">brick-vines-1</span>
+        <code class="path" data-copy="hd/variants/brick-vines-1-128.png">hd/variants/brick-vines-1-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/brick-vines-2-128.png" alt="Стена в плюще 2" loading="lazy" /></div>
+        <figcaption><b>Стена в плюще 2</b><span class="meta">brick-vines-2</span>
+        <code class="path" data-copy="hd/variants/brick-vines-2-128.png">hd/variants/brick-vines-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/brick-vines-3-128.png" alt="Стена в плюще 3" loading="lazy" /></div>
+        <figcaption><b>Стена в плюще 3</b><span class="meta">brick-vines-3</span>
+        <code class="path" data-copy="hd/variants/brick-vines-3-128.png">hd/variants/brick-vines-3-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/brick-vines-4-128.png" alt="Стена в плюще 4" loading="lazy" /></div>
+        <figcaption><b>Стена в плюще 4</b><span class="meta">brick-vines-4</span>
+        <code class="path" data-copy="hd/variants/brick-vines-4-128.png">hd/variants/brick-vines-4-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/brick-gray-128.png" alt="Серая кирпичная стена" loading="lazy" /></div>
+        <figcaption><b>Серая кирпичная стена</b><span class="meta">brick-gray</span>
+        <code class="path" data-copy="hd/variants/brick-gray-128.png">hd/variants/brick-gray-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/brick-gray-1-128.png" alt="Серая кирпичная стена 1" loading="lazy" /></div>
+        <figcaption><b>Серая кирпичная стена 1</b><span class="meta">brick-gray-1</span>
+        <code class="path" data-copy="hd/variants/brick-gray-1-128.png">hd/variants/brick-gray-1-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/stone-dark-128.png" alt="Тёмный камень" loading="lazy" /></div>
+        <figcaption><b>Тёмный камень</b><span class="meta">stone-dark</span>
+        <code class="path" data-copy="hd/variants/stone-dark-128.png">hd/variants/stone-dark-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/stone-dark-1-128.png" alt="Тёмный камень 1" loading="lazy" /></div>
+        <figcaption><b>Тёмный камень 1</b><span class="meta">stone-dark-1</span>
+        <code class="path" data-copy="hd/variants/stone-dark-1-128.png">hd/variants/stone-dark-1-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/stone-gray-128.png" alt="Серый камень" loading="lazy" /></div>
+        <figcaption><b>Серый камень</b><span class="meta">stone-gray</span>
+        <code class="path" data-copy="hd/variants/stone-gray-128.png">hd/variants/stone-gray-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/stone-brown-128.png" alt="Коричневый камень" loading="lazy" /></div>
+        <figcaption><b>Коричневый камень</b><span class="meta">stone-brown</span>
+        <code class="path" data-copy="hd/variants/stone-brown-128.png">hd/variants/stone-brown-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/marble-wall-128.png" alt="Мраморная стена" loading="lazy" /></div>
+        <figcaption><b>Мраморная стена</b><span class="meta">marble-wall</span>
+        <code class="path" data-copy="hd/variants/marble-wall-128.png">hd/variants/marble-wall-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/marble-wall-2-128.png" alt="Мраморная стена 2" loading="lazy" /></div>
+        <figcaption><b>Мраморная стена 2</b><span class="meta">marble-wall-2</span>
+        <code class="path" data-copy="hd/variants/marble-wall-2-128.png">hd/variants/marble-wall-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/sandstone-wall-128.png" alt="Песчаниковая стена" loading="lazy" /></div>
+        <figcaption><b>Песчаниковая стена</b><span class="meta">sandstone-wall</span>
+        <code class="path" data-copy="hd/variants/sandstone-wall-128.png">hd/variants/sandstone-wall-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/church-stone-128.png" alt="Храмовый камень" loading="lazy" /></div>
+        <figcaption><b>Храмовый камень</b><span class="meta">church-stone</span>
+        <code class="path" data-copy="hd/variants/church-stone-128.png">hd/variants/church-stone-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/crystal-blue-128.png" alt="Кристальная стена (синяя)" loading="lazy" /></div>
+        <figcaption><b>Кристальная стена (синяя)</b><span class="meta">crystal-blue</span>
+        <code class="path" data-copy="hd/variants/crystal-blue-128.png">hd/variants/crystal-blue-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/crystal-brown-128.png" alt="Кристальная стена (коричневая)" loading="lazy" /></div>
+        <figcaption><b>Кристальная стена (коричневая)</b><span class="meta">crystal-brown</span>
+        <code class="path" data-copy="hd/variants/crystal-brown-128.png">hd/variants/crystal-brown-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/door-open-128.png" alt="Открытая дверь" loading="lazy" /></div>
+        <figcaption><b>Открытая дверь</b><span class="meta">door-open</span>
+        <code class="path" data-copy="hd/variants/door-open-128.png">hd/variants/door-open-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/door-runed-128.png" alt="Дверь с рунами" loading="lazy" /></div>
+        <figcaption><b>Дверь с рунами</b><span class="meta">door-runed</span>
+        <code class="path" data-copy="hd/variants/door-runed-128.png">hd/variants/door-runed-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/door-sealed-128.png" alt="Закрытая решётка" loading="lazy" /></div>
+        <figcaption><b>Закрытая решётка</b><span class="meta">door-sealed</span>
+        <code class="path" data-copy="hd/variants/door-sealed-128.png">hd/variants/door-sealed-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/marble-floor-128.png" alt="Мраморный пол" loading="lazy" /></div>
+        <figcaption><b>Мраморный пол</b><span class="meta">marble-floor</span>
+        <code class="path" data-copy="hd/variants/marble-floor-128.png">hd/variants/marble-floor-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/white-marble-128.png" alt="Белый мрамор" loading="lazy" /></div>
+        <figcaption><b>Белый мрамор</b><span class="meta">white-marble</span>
+        <code class="path" data-copy="hd/variants/white-marble-128.png">hd/variants/white-marble-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/limestone-128.png" alt="Известняк" loading="lazy" /></div>
+        <figcaption><b>Известняк</b><span class="meta">limestone</span>
+        <code class="path" data-copy="hd/variants/limestone-128.png">hd/variants/limestone-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/moss-128.png" alt="Мох" loading="lazy" /></div>
+        <figcaption><b>Мох</b><span class="meta">moss</span>
+        <code class="path" data-copy="hd/variants/moss-128.png">hd/variants/moss-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/mud-128.png" alt="Грязь" loading="lazy" /></div>
+        <figcaption><b>Грязь</b><span class="meta">mud</span>
+        <code class="path" data-copy="hd/variants/mud-128.png">hd/variants/mud-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/ice-128.png" alt="Лёд" loading="lazy" /></div>
+        <figcaption><b>Лёд</b><span class="meta">ice</span>
+        <code class="path" data-copy="hd/variants/ice-128.png">hd/variants/ice-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/sand-128.png" alt="Песок" loading="lazy" /></div>
+        <figcaption><b>Песок</b><span class="meta">sand</span>
+        <code class="path" data-copy="hd/variants/sand-128.png">hd/variants/sand-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/pebble-128.png" alt="Галька" loading="lazy" /></div>
+        <figcaption><b>Галька</b><span class="meta">pebble</span>
+        <code class="path" data-copy="hd/variants/pebble-128.png">hd/variants/pebble-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/tomb-128.png" alt="Склеп" loading="lazy" /></div>
+        <figcaption><b>Склеп</b><span class="meta">tomb</span>
+        <code class="path" data-copy="hd/variants/tomb-128.png">hd/variants/tomb-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/lair-128.png" alt="Логово" loading="lazy" /></div>
+        <figcaption><b>Логово</b><span class="meta">lair</span>
+        <code class="path" data-copy="hd/variants/lair-128.png">hd/variants/lair-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/orc-floor-128.png" alt="Пол орков" loading="lazy" /></div>
+        <figcaption><b>Пол орков</b><span class="meta">orc-floor</span>
+        <code class="path" data-copy="hd/variants/orc-floor-128.png">hd/variants/orc-floor-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/crypt-128.png" alt="Крипта" loading="lazy" /></div>
+        <figcaption><b>Крипта</b><span class="meta">crypt</span>
+        <code class="path" data-copy="hd/variants/crypt-128.png">hd/variants/crypt-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/sandstone-floor-128.png" alt="Песчаниковые плиты" loading="lazy" /></div>
+        <figcaption><b>Песчаниковые плиты</b><span class="meta">sandstone-floor</span>
+        <code class="path" data-copy="hd/variants/sandstone-floor-128.png">hd/variants/sandstone-floor-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/tree-yellow-1-128.png" alt="Дерево (жёлтое) 1" loading="lazy" /></div>
+        <figcaption><b>Дерево (жёлтое) 1</b><span class="meta">tree-yellow-1</span>
+        <code class="path" data-copy="hd/variants/tree-yellow-1-128.png">hd/variants/tree-yellow-1-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/tree-yellow-2-128.png" alt="Дерево (жёлтое) 2" loading="lazy" /></div>
+        <figcaption><b>Дерево (жёлтое) 2</b><span class="meta">tree-yellow-2</span>
+        <code class="path" data-copy="hd/variants/tree-yellow-2-128.png">hd/variants/tree-yellow-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/tree-red-1-128.png" alt="Дерево (красное) 1" loading="lazy" /></div>
+        <figcaption><b>Дерево (красное) 1</b><span class="meta">tree-red-1</span>
+        <code class="path" data-copy="hd/variants/tree-red-1-128.png">hd/variants/tree-red-1-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/tree-red-2-128.png" alt="Дерево (красное) 2" loading="lazy" /></div>
+        <figcaption><b>Дерево (красное) 2</b><span class="meta">tree-red-2</span>
+        <code class="path" data-copy="hd/variants/tree-red-2-128.png">hd/variants/tree-red-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/bush-2-128.png" alt="Куст 1" loading="lazy" /></div>
+        <figcaption><b>Куст 1</b><span class="meta">bush-2</span>
+        <code class="path" data-copy="hd/variants/bush-2-128.png">hd/variants/bush-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/bush-3-128.png" alt="Куст 2" loading="lazy" /></div>
+        <figcaption><b>Куст 2</b><span class="meta">bush-3</span>
+        <code class="path" data-copy="hd/variants/bush-3-128.png">hd/variants/bush-3-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/variants/bush-4-128.png" alt="Куст 3" loading="lazy" /></div>
+        <figcaption><b>Куст 3</b><span class="meta">bush-4</span>
+        <code class="path" data-copy="hd/variants/bush-4-128.png">hd/variants/bush-4-128.png</code></figcaption></figure></div>
+      <h3>Объекты</h3><div class="grid"><figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/fountain-blue-128.png" alt="Источник (синий)" loading="lazy" /></div>
+        <figcaption><b>Источник (синий)</b><span class="meta">fountain-blue</span>
+        <code class="path" data-copy="hd/objects/fountain-blue-128.png">hd/objects/fountain-blue-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/fountain-blue-2-128.png" alt="Источник (синий) 2" loading="lazy" /></div>
+        <figcaption><b>Источник (синий) 2</b><span class="meta">fountain-blue-2</span>
+        <code class="path" data-copy="hd/objects/fountain-blue-2-128.png">hd/objects/fountain-blue-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/fountain-sparkling-128.png" alt="Источник (искрящийся)" loading="lazy" /></div>
+        <figcaption><b>Источник (искрящийся)</b><span class="meta">fountain-sparkling</span>
+        <code class="path" data-copy="hd/objects/fountain-sparkling-128.png">hd/objects/fountain-sparkling-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/fountain-dry-128.png" alt="Источник (сухой)" loading="lazy" /></div>
+        <figcaption><b>Источник (сухой)</b><span class="meta">fountain-dry</span>
+        <code class="path" data-copy="hd/objects/fountain-dry-128.png">hd/objects/fountain-dry-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/portal-swirl-128.png" alt="Портал (водоворот)" loading="lazy" /></div>
+        <figcaption><b>Портал (водоворот)</b><span class="meta">portal-swirl</span>
+        <code class="path" data-copy="hd/objects/portal-swirl-128.png">hd/objects/portal-swirl-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/portal-starry-128.png" alt="Портал (звёздный)" loading="lazy" /></div>
+        <figcaption><b>Портал (звёздный)</b><span class="meta">portal-starry</span>
+        <code class="path" data-copy="hd/objects/portal-starry-128.png">hd/objects/portal-starry-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/portal-zig-128.png" alt="Портал (зиггурат)" loading="lazy" /></div>
+        <figcaption><b>Портал (зиггурат)</b><span class="meta">portal-zig</span>
+        <code class="path" data-copy="hd/objects/portal-zig-128.png">hd/objects/portal-zig-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/portal-bazaar-128.png" alt="Портал (базар)" loading="lazy" /></div>
+        <figcaption><b>Портал (базар)</b><span class="meta">portal-bazaar</span>
+        <code class="path" data-copy="hd/objects/portal-bazaar-128.png">hd/objects/portal-bazaar-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/portal-lab-128.png" alt="Портал (лаборатория)" loading="lazy" /></div>
+        <figcaption><b>Портал (лаборатория)</b><span class="meta">portal-lab</span>
+        <code class="path" data-copy="hd/objects/portal-lab-128.png">hd/objects/portal-lab-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/portal-ossuary-128.png" alt="Портал (усыпальница)" loading="lazy" /></div>
+        <figcaption><b>Портал (усыпальница)</b><span class="meta">portal-ossuary</span>
+        <code class="path" data-copy="hd/objects/portal-ossuary-128.png">hd/objects/portal-ossuary-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/statue-dragon-128.png" alt="Статуя дракона" loading="lazy" /></div>
+        <figcaption><b>Статуя дракона</b><span class="meta">statue-dragon</span>
+        <code class="path" data-copy="hd/objects/statue-dragon-128.png">hd/objects/statue-dragon-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/statue-dwarf-128.png" alt="Статуя гнома" loading="lazy" /></div>
+        <figcaption><b>Статуя гнома</b><span class="meta">statue-dwarf</span>
+        <code class="path" data-copy="hd/objects/statue-dwarf-128.png">hd/objects/statue-dwarf-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/statue-angel-128.png" alt="Статуя ангела" loading="lazy" /></div>
+        <figcaption><b>Статуя ангела</b><span class="meta">statue-angel</span>
+        <code class="path" data-copy="hd/objects/statue-angel-128.png">hd/objects/statue-angel-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/statue-archer-128.png" alt="Статуя лучника" loading="lazy" /></div>
+        <figcaption><b>Статуя лучника</b><span class="meta">statue-archer</span>
+        <code class="path" data-copy="hd/objects/statue-archer-128.png">hd/objects/statue-archer-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/statue-centaur-128.png" alt="Статуя кентавра" loading="lazy" /></div>
+        <figcaption><b>Статуя кентавра</b><span class="meta">statue-centaur</span>
+        <code class="path" data-copy="hd/objects/statue-centaur-128.png">hd/objects/statue-centaur-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/statue-cat-128.png" alt="Статуя кота" loading="lazy" /></div>
+        <figcaption><b>Статуя кота</b><span class="meta">statue-cat</span>
+        <code class="path" data-copy="hd/objects/statue-cat-128.png">hd/objects/statue-cat-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/golden-statue-1-128.png" alt="Золотая статуя 1" loading="lazy" /></div>
+        <figcaption><b>Золотая статуя 1</b><span class="meta">golden-statue-1</span>
+        <code class="path" data-copy="hd/objects/golden-statue-1-128.png">hd/objects/golden-statue-1-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/golden-statue-2-128.png" alt="Золотая статуя 2" loading="lazy" /></div>
+        <figcaption><b>Золотая статуя 2</b><span class="meta">golden-statue-2</span>
+        <code class="path" data-copy="hd/objects/golden-statue-2-128.png">hd/objects/golden-statue-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/rock-boulder-128.png" alt="Валун" loading="lazy" /></div>
+        <figcaption><b>Валун</b><span class="meta">rock-boulder</span>
+        <code class="path" data-copy="hd/objects/rock-boulder-128.png">hd/objects/rock-boulder-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/rock-0-128.png" alt="Валун 2" loading="lazy" /></div>
+        <figcaption><b>Валун 2</b><span class="meta">rock-0</span>
+        <code class="path" data-copy="hd/objects/rock-0-128.png">hd/objects/rock-0-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/cobalt-rock-1-128.png" alt="Кобальтовая руда 1" loading="lazy" /></div>
+        <figcaption><b>Кобальтовая руда 1</b><span class="meta">cobalt-rock-1</span>
+        <code class="path" data-copy="hd/objects/cobalt-rock-1-128.png">hd/objects/cobalt-rock-1-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/cobalt-rock-2-128.png" alt="Кобальтовая руда 2" loading="lazy" /></div>
+        <figcaption><b>Кобальтовая руда 2</b><span class="meta">cobalt-rock-2</span>
+        <code class="path" data-copy="hd/objects/cobalt-rock-2-128.png">hd/objects/cobalt-rock-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/altar-base-128.png" alt="Алтарь" loading="lazy" /></div>
+        <figcaption><b>Алтарь</b><span class="meta">altar-base</span>
+        <code class="path" data-copy="hd/objects/altar-base-128.png">hd/objects/altar-base-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/pedestal-128.png" alt="Пьедестал" loading="lazy" /></div>
+        <figcaption><b>Пьедестал</b><span class="meta">pedestal</span>
+        <code class="path" data-copy="hd/objects/pedestal-128.png">hd/objects/pedestal-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/pedestal-full-128.png" alt="Пьедестал с плиткой" loading="lazy" /></div>
+        <figcaption><b>Пьедестал с плиткой</b><span class="meta">pedestal-full</span>
+        <code class="path" data-copy="hd/objects/pedestal-full-128.png">hd/objects/pedestal-full-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/flame-0-128.png" alt="Пламя 0" loading="lazy" /></div>
+        <figcaption><b>Пламя 0</b><span class="meta">flame-0</span>
+        <code class="path" data-copy="hd/objects/flame-0-128.png">hd/objects/flame-0-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/flame-1-128.png" alt="Пламя 1" loading="lazy" /></div>
+        <figcaption><b>Пламя 1</b><span class="meta">flame-1</span>
+        <code class="path" data-copy="hd/objects/flame-1-128.png">hd/objects/flame-1-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/flame-2-128.png" alt="Пламя 2" loading="lazy" /></div>
+        <figcaption><b>Пламя 2</b><span class="meta">flame-2</span>
+        <code class="path" data-copy="hd/objects/flame-2-128.png">hd/objects/flame-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/lava-128.png" alt="Лава" loading="lazy" /></div>
+        <figcaption><b>Лава</b><span class="meta">lava</span>
+        <code class="path" data-copy="hd/objects/lava-128.png">hd/objects/lava-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/orb-128.png" alt="Сфера" loading="lazy" /></div>
+        <figcaption><b>Сфера</b><span class="meta">orb</span>
+        <code class="path" data-copy="hd/objects/orb-128.png">hd/objects/orb-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/orb-2-128.png" alt="Сфера 2" loading="lazy" /></div>
+        <figcaption><b>Сфера 2</b><span class="meta">orb-2</span>
+        <code class="path" data-copy="hd/objects/orb-2-128.png">hd/objects/orb-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/slime-0-128.png" alt="Слизь 0" loading="lazy" /></div>
+        <figcaption><b>Слизь 0</b><span class="meta">slime-0</span>
+        <code class="path" data-copy="hd/objects/slime-0-128.png">hd/objects/slime-0-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/slime-1-128.png" alt="Слизь 1" loading="lazy" /></div>
+        <figcaption><b>Слизь 1</b><span class="meta">slime-1</span>
+        <code class="path" data-copy="hd/objects/slime-1-128.png">hd/objects/slime-1-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/slime-2-128.png" alt="Слизь 2" loading="lazy" /></div>
+        <figcaption><b>Слизь 2</b><span class="meta">slime-2</span>
+        <code class="path" data-copy="hd/objects/slime-2-128.png">hd/objects/slime-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/slime-3-128.png" alt="Слизь 3" loading="lazy" /></div>
+        <figcaption><b>Слизь 3</b><span class="meta">slime-3</span>
+        <code class="path" data-copy="hd/objects/slime-3-128.png">hd/objects/slime-3-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/slime-4-128.png" alt="Слизь 4" loading="lazy" /></div>
+        <figcaption><b>Слизь 4</b><span class="meta">slime-4</span>
+        <code class="path" data-copy="hd/objects/slime-4-128.png">hd/objects/slime-4-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/slime-5-128.png" alt="Слизь 5" loading="lazy" /></div>
+        <figcaption><b>Слизь 5</b><span class="meta">slime-5</span>
+        <code class="path" data-copy="hd/objects/slime-5-128.png">hd/objects/slime-5-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/slime-6-128.png" alt="Слизь 6" loading="lazy" /></div>
+        <figcaption><b>Слизь 6</b><span class="meta">slime-6</span>
+        <code class="path" data-copy="hd/objects/slime-6-128.png">hd/objects/slime-6-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview unit-preview"><img src="hd/objects/slime-7-128.png" alt="Слизь 7" loading="lazy" /></div>
+        <figcaption><b>Слизь 7</b><span class="meta">slime-7</span>
+        <code class="path" data-copy="hd/objects/slime-7-128.png">hd/objects/slime-7-128.png</code></figcaption></figure></div>
+      <h3>Предметы</h3><div class="grid"><figure class="card">
+        <div class="preview item-preview"><img src="hd/items/treasure-gold-128.png" alt="Золото" loading="lazy" /></div>
+        <figcaption><b>Золото</b><span class="meta">treasure-gold</span>
+        <code class="path" data-copy="hd/items/treasure-gold-128.png">hd/items/treasure-gold-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/treasure-gold-2-128.png" alt="Золото (кучка)" loading="lazy" /></div>
+        <figcaption><b>Золото (кучка)</b><span class="meta">treasure-gold-2</span>
+        <code class="path" data-copy="hd/items/treasure-gold-2-128.png">hd/items/treasure-gold-2-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/treasure-orb-128.png" alt="Сфера" loading="lazy" /></div>
+        <figcaption><b>Сфера</b><span class="meta">treasure-orb</span>
+        <code class="path" data-copy="hd/items/treasure-orb-128.png">hd/items/treasure-orb-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/weapon-sword-128.png" alt="Меч" loading="lazy" /></div>
+        <figcaption><b>Меч</b><span class="meta">weapon-sword</span>
+        <code class="path" data-copy="hd/items/weapon-sword-128.png">hd/items/weapon-sword-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/weapon-dagger-128.png" alt="Кинжал" loading="lazy" /></div>
+        <figcaption><b>Кинжал</b><span class="meta">weapon-dagger</span>
+        <code class="path" data-copy="hd/items/weapon-dagger-128.png">hd/items/weapon-dagger-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/weapon-axe-128.png" alt="Топор" loading="lazy" /></div>
+        <figcaption><b>Топор</b><span class="meta">weapon-axe</span>
+        <code class="path" data-copy="hd/items/weapon-axe-128.png">hd/items/weapon-axe-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/weapon-halberd-128.png" alt="Алебарда" loading="lazy" /></div>
+        <figcaption><b>Алебарда</b><span class="meta">weapon-halberd</span>
+        <code class="path" data-copy="hd/items/weapon-halberd-128.png">hd/items/weapon-halberd-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/weapon-bow-128.png" alt="Лук" loading="lazy" /></div>
+        <figcaption><b>Лук</b><span class="meta">weapon-bow</span>
+        <code class="path" data-copy="hd/items/weapon-bow-128.png">hd/items/weapon-bow-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/shield-buckler-128.png" alt="Круглый щит" loading="lazy" /></div>
+        <figcaption><b>Круглый щит</b><span class="meta">shield-buckler</span>
+        <code class="path" data-copy="hd/items/shield-buckler-128.png">hd/items/shield-buckler-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/shield-large-128.png" alt="Большой щит" loading="lazy" /></div>
+        <figcaption><b>Большой щит</b><span class="meta">shield-large</span>
+        <code class="path" data-copy="hd/items/shield-large-128.png">hd/items/shield-large-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/potion-red-128.png" alt="Зелье (красное)" loading="lazy" /></div>
+        <figcaption><b>Зелье (красное)</b><span class="meta">potion-red</span>
+        <code class="path" data-copy="hd/items/potion-red-128.png">hd/items/potion-red-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/potion-blue-128.png" alt="Зелье (синее)" loading="lazy" /></div>
+        <figcaption><b>Зелье (синее)</b><span class="meta">potion-blue</span>
+        <code class="path" data-copy="hd/items/potion-blue-128.png">hd/items/potion-blue-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/food-apple-128.png" alt="Яблоко" loading="lazy" /></div>
+        <figcaption><b>Яблоко</b><span class="meta">food-apple</span>
+        <code class="path" data-copy="hd/items/food-apple-128.png">hd/items/food-apple-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/food-bread-128.png" alt="Хлеб" loading="lazy" /></div>
+        <figcaption><b>Хлеб</b><span class="meta">food-bread</span>
+        <code class="path" data-copy="hd/items/food-bread-128.png">hd/items/food-bread-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/book-blue-128.png" alt="Книга" loading="lazy" /></div>
+        <figcaption><b>Книга</b><span class="meta">book-blue</span>
+        <code class="path" data-copy="hd/items/book-blue-128.png">hd/items/book-blue-128.png</code></figcaption></figure>
+<figure class="card">
+        <div class="preview item-preview"><img src="hd/items/scroll-128.png" alt="Свиток" loading="lazy" /></div>
+        <figcaption><b>Свиток</b><span class="meta">scroll</span>
+        <code class="path" data-copy="hd/items/scroll-128.png">hd/items/scroll-128.png</code></figcaption></figure></div>
+      <h3>Паттерны</h3><div class="grid"><figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/grass-256.png')"></div>
+        <figcaption><b>Трава</b><code class="path" data-copy="hd/patterns/grass-256.png">hd/patterns/grass-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/tall-grass-256.png')"></div>
+        <figcaption><b>Высокая трава</b><code class="path" data-copy="hd/patterns/tall-grass-256.png">hd/patterns/tall-grass-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/wall-brick-256.png')"></div>
+        <figcaption><b>Кирпичная стена</b><code class="path" data-copy="hd/patterns/wall-brick-256.png">hd/patterns/wall-brick-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/wall-gray-256.png')"></div>
+        <figcaption><b>Серая стена</b><code class="path" data-copy="hd/patterns/wall-gray-256.png">hd/patterns/wall-gray-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/wall-stone-dark-256.png')"></div>
+        <figcaption><b>Тёмный камень</b><code class="path" data-copy="hd/patterns/wall-stone-dark-256.png">hd/patterns/wall-stone-dark-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/wall-vines-256.png')"></div>
+        <figcaption><b>Стена в плюще</b><code class="path" data-copy="hd/patterns/wall-vines-256.png">hd/patterns/wall-vines-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/floor-cobble-256.png')"></div>
+        <figcaption><b>Брусчатка</b><code class="path" data-copy="hd/patterns/floor-cobble-256.png">hd/patterns/floor-cobble-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/floor-marble-256.png')"></div>
+        <figcaption><b>Мраморный пол</b><code class="path" data-copy="hd/patterns/floor-marble-256.png">hd/patterns/floor-marble-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/floor-white-marble-256.png')"></div>
+        <figcaption><b>Белый мрамор</b><code class="path" data-copy="hd/patterns/floor-white-marble-256.png">hd/patterns/floor-white-marble-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/water-256.png')"></div>
+        <figcaption><b>Глубокая вода</b><code class="path" data-copy="hd/patterns/water-256.png">hd/patterns/water-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/dirt-256.png')"></div>
+        <figcaption><b>Земля</b><code class="path" data-copy="hd/patterns/dirt-256.png">hd/patterns/dirt-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/swamp-256.png')"></div>
+        <figcaption><b>Болото</b><code class="path" data-copy="hd/patterns/swamp-256.png">hd/patterns/swamp-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/moss-256.png')"></div>
+        <figcaption><b>Мох</b><code class="path" data-copy="hd/patterns/moss-256.png">hd/patterns/moss-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/slime-256.png')"></div>
+        <figcaption><b>Слизь</b><code class="path" data-copy="hd/patterns/slime-256.png">hd/patterns/slime-256.png</code></figcaption></figure>
+<figure class="card wide">
+        <div class="preview pattern-preview" style="background-image:url('hd/patterns/lava-256.png')"></div>
+        <figcaption><b>Лава</b><code class="path" data-copy="hd/patterns/lava-256.png">hd/patterns/lava-256.png</code></figcaption></figure></div>
+    </section>
+  <section id="hero"><h2>Hero-кадры из игры</h2><div class="hero-grid"><figure class="card wide"><div class="preview hero-preview"><img src="hero/hero-3d.png" alt="Hero" /></div><figcaption><code class="path" data-copy="hero/hero-3d.png">hero/hero-3d.png</code></figcaption></figure><figure class="card wide"><div class="preview hero-preview"><img src="hero/hero-3d-dungeon.png" alt="Hero" /></div><figcaption><code class="path" data-copy="hero/hero-3d-dungeon.png">hero/hero-3d-dungeon.png</code></figcaption></figure></div></section>
+  <section id="tiles"><h2>Тайлы террейна — вид сверху (заливка и ink-слой)</h2><div class="grid"><figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/grass-128.png" alt="Трава" loading="lazy" />
+        <img class="ink" src="tiles/ink/grass-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Трава</b><span class="meta">grass · #1fa02f</span>
+      <code class="path" data-copy="tiles/topdown/grass-128.png">tiles/topdown/grass-128.png</code>
+      <code class="path" data-copy="tiles/ink/grass-128.png">tiles/ink/grass-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/tall_grass-128.png" alt="Высокая трава" loading="lazy" />
+        <img class="ink" src="tiles/ink/tall_grass-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Высокая трава</b><span class="meta">tall_grass · #14a020</span>
+      <code class="path" data-copy="tiles/topdown/tall_grass-128.png">tiles/topdown/tall_grass-128.png</code>
+      <code class="path" data-copy="tiles/ink/tall_grass-128.png">tiles/ink/tall_grass-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/forest-128.png" alt="Лес" loading="lazy" />
+        <img class="ink" src="tiles/ink/forest-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Лес</b><span class="meta">forest · #0a6e18</span>
+      <code class="path" data-copy="tiles/topdown/forest-128.png">tiles/topdown/forest-128.png</code>
+      <code class="path" data-copy="tiles/ink/forest-128.png">tiles/ink/forest-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/swamp-128.png" alt="Болото" loading="lazy" />
+        <img class="ink" src="tiles/ink/swamp-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Болото</b><span class="meta">swamp · #4f6a3a</span>
+      <code class="path" data-copy="tiles/topdown/swamp-128.png">tiles/topdown/swamp-128.png</code>
+      <code class="path" data-copy="tiles/ink/swamp-128.png">tiles/ink/swamp-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/water-128.png" alt="Вода" loading="lazy" />
+        <img class="ink" src="tiles/ink/water-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Вода</b><span class="meta">water · #1a4fd0</span>
+      <code class="path" data-copy="tiles/topdown/water-128.png">tiles/topdown/water-128.png</code>
+      <code class="path" data-copy="tiles/ink/water-128.png">tiles/ink/water-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/road-128.png" alt="Дорога" loading="lazy" />
+        <img class="ink" src="tiles/ink/road-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Дорога</b><span class="meta">road · #c0b070</span>
+      <code class="path" data-copy="tiles/topdown/road-128.png">tiles/topdown/road-128.png</code>
+      <code class="path" data-copy="tiles/ink/road-128.png">tiles/ink/road-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/floor-128.png" alt="Пол" loading="lazy" />
+        <img class="ink" src="tiles/ink/floor-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Пол</b><span class="meta">floor · #707070</span>
+      <code class="path" data-copy="tiles/topdown/floor-128.png">tiles/topdown/floor-128.png</code>
+      <code class="path" data-copy="tiles/ink/floor-128.png">tiles/ink/floor-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/wall-128.png" alt="Стена" loading="lazy" />
+        <img class="ink" src="tiles/ink/wall-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Стена</b><span class="meta">wall · #e0e0e0</span>
+      <code class="path" data-copy="tiles/topdown/wall-128.png">tiles/topdown/wall-128.png</code>
+      <code class="path" data-copy="tiles/ink/wall-128.png">tiles/ink/wall-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/door-128.png" alt="Дверь" loading="lazy" />
+        <img class="ink" src="tiles/ink/door-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Дверь</b><span class="meta">door · #d0a040</span>
+      <code class="path" data-copy="tiles/topdown/door-128.png">tiles/topdown/door-128.png</code>
+      <code class="path" data-copy="tiles/ink/door-128.png">tiles/ink/door-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/rock-128.png" alt="Скала" loading="lazy" />
+        <img class="ink" src="tiles/ink/rock-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Скала</b><span class="meta">rock · #909090</span>
+      <code class="path" data-copy="tiles/topdown/rock-128.png">tiles/topdown/rock-128.png</code>
+      <code class="path" data-copy="tiles/ink/rock-128.png">tiles/ink/rock-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/bridge-128.png" alt="Мост" loading="lazy" />
+        <img class="ink" src="tiles/ink/bridge-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Мост</b><span class="meta">bridge · #a07840</span>
+      <code class="path" data-copy="tiles/topdown/bridge-128.png">tiles/topdown/bridge-128.png</code>
+      <code class="path" data-copy="tiles/ink/bridge-128.png">tiles/ink/bridge-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/vine-128.png" alt="Лозы" loading="lazy" />
+        <img class="ink" src="tiles/ink/vine-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Лозы</b><span class="meta">vine · #1f8f4f</span>
+      <code class="path" data-copy="tiles/topdown/vine-128.png">tiles/topdown/vine-128.png</code>
+      <code class="path" data-copy="tiles/ink/vine-128.png">tiles/ink/vine-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/fire-128.png" alt="Огонь" loading="lazy" />
+        <img class="ink" src="tiles/ink/fire-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Огонь</b><span class="meta">fire · #ff6020</span>
+      <code class="path" data-copy="tiles/topdown/fire-128.png">tiles/topdown/fire-128.png</code>
+      <code class="path" data-copy="tiles/ink/fire-128.png">tiles/ink/fire-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/blob-128.png" alt="Слизь" loading="lazy" />
+        <img class="ink" src="tiles/ink/blob-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Слизь</b><span class="meta">blob · #9f30d0</span>
+      <code class="path" data-copy="tiles/topdown/blob-128.png">tiles/topdown/blob-128.png</code>
+      <code class="path" data-copy="tiles/ink/blob-128.png">tiles/ink/blob-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/cauldron-128.png" alt="Котёл" loading="lazy" />
+        <img class="ink" src="tiles/ink/cauldron-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Котёл</b><span class="meta">cauldron · #404040</span>
+      <code class="path" data-copy="tiles/topdown/cauldron-128.png">tiles/topdown/cauldron-128.png</code>
+      <code class="path" data-copy="tiles/ink/cauldron-128.png">tiles/ink/cauldron-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview tile-preview">
+        <img src="tiles/topdown/portal-128.png" alt="Портал" loading="lazy" />
+        <img class="ink" src="tiles/ink/portal-128.png" alt="" loading="lazy" />
+      </div>
+      <figcaption><b>Портал</b><span class="meta">portal · #ffff00</span>
+      <code class="path" data-copy="tiles/topdown/portal-128.png">tiles/topdown/portal-128.png</code>
+      <code class="path" data-copy="tiles/ink/portal-128.png">tiles/ink/portal-128.png</code></figcaption>
+    </figure></div></section>
+  <section id="iso"><h2>Изометрические тайлы (2:1, с боковыми гранями)</h2><div class="grid"><figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/grass-128.png" alt="Трава" loading="lazy" /></div>
+      <figcaption><b>Трава</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/grass-128.png">tiles/iso/grass-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/tall_grass-128.png" alt="Высокая трава" loading="lazy" /></div>
+      <figcaption><b>Высокая трава</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/tall_grass-128.png">tiles/iso/tall_grass-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/forest-128.png" alt="Лес" loading="lazy" /></div>
+      <figcaption><b>Лес</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/forest-128.png">tiles/iso/forest-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/swamp-128.png" alt="Болото" loading="lazy" /></div>
+      <figcaption><b>Болото</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/swamp-128.png">tiles/iso/swamp-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/water-128.png" alt="Вода" loading="lazy" /></div>
+      <figcaption><b>Вода</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/water-128.png">tiles/iso/water-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/road-128.png" alt="Дорога" loading="lazy" /></div>
+      <figcaption><b>Дорога</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/road-128.png">tiles/iso/road-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/floor-128.png" alt="Пол" loading="lazy" /></div>
+      <figcaption><b>Пол</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/floor-128.png">tiles/iso/floor-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/wall-128.png" alt="Стена" loading="lazy" /></div>
+      <figcaption><b>Стена</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/wall-128.png">tiles/iso/wall-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/door-128.png" alt="Дверь" loading="lazy" /></div>
+      <figcaption><b>Дверь</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/door-128.png">tiles/iso/door-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/rock-128.png" alt="Скала" loading="lazy" /></div>
+      <figcaption><b>Скала</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/rock-128.png">tiles/iso/rock-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/bridge-128.png" alt="Мост" loading="lazy" /></div>
+      <figcaption><b>Мост</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/bridge-128.png">tiles/iso/bridge-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/vine-128.png" alt="Лозы" loading="lazy" /></div>
+      <figcaption><b>Лозы</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/vine-128.png">tiles/iso/vine-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/fire-128.png" alt="Огонь" loading="lazy" /></div>
+      <figcaption><b>Огонь</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/fire-128.png">tiles/iso/fire-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/blob-128.png" alt="Слизь" loading="lazy" /></div>
+      <figcaption><b>Слизь</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/blob-128.png">tiles/iso/blob-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/cauldron-128.png" alt="Котёл" loading="lazy" /></div>
+      <figcaption><b>Котёл</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/cauldron-128.png">tiles/iso/cauldron-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview iso-preview"><img src="tiles/iso/portal-128.png" alt="Портал" loading="lazy" /></div>
+      <figcaption><b>Портал</b><span class="meta">iso 128×116</span>
+      <code class="path" data-copy="tiles/iso/portal-128.png">tiles/iso/portal-128.png</code></figcaption>
+    </figure></div></section>
+  <section id="units"><h2>Спрайты юнитов 16×16 (показаны в золотом цвете игрока)</h2><div class="grid"><figure class="card">
+      <div class="preview unit-preview"><img src="units/wizard-gold-128.png" alt="Волшебник" loading="lazy" /></div>
+      <figcaption><b>Волшебник</b><span class="meta">wizard · white / gold / blue / green / red / neutral</span>
+      <code class="path" data-copy="units/wizard-gold-128.png">units/wizard-gold-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview unit-preview"><img src="units/dragon-gold-128.png" alt="Дракон" loading="lazy" /></div>
+      <figcaption><b>Дракон</b><span class="meta">dragon · white / gold / blue / green / red / neutral</span>
+      <code class="path" data-copy="units/dragon-gold-128.png">units/dragon-gold-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview unit-preview"><img src="units/imp-gold-128.png" alt="Гоблин / гном" loading="lazy" /></div>
+      <figcaption><b>Гоблин / гном</b><span class="meta">imp · white / gold / blue / green / red / neutral</span>
+      <code class="path" data-copy="units/imp-gold-128.png">units/imp-gold-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview unit-preview"><img src="units/brute-gold-128.png" alt="Тролль / великан" loading="lazy" /></div>
+      <figcaption><b>Тролль / великан</b><span class="meta">brute · white / gold / blue / green / red / neutral</span>
+      <code class="path" data-copy="units/brute-gold-128.png">units/brute-gold-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview unit-preview"><img src="units/beast-gold-128.png" alt="Зверь" loading="lazy" /></div>
+      <figcaption><b>Зверь</b><span class="meta">beast · white / gold / blue / green / red / neutral</span>
+      <code class="path" data-copy="units/beast-gold-128.png">units/beast-gold-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview unit-preview"><img src="units/flyer-gold-128.png" alt="Летун" loading="lazy" /></div>
+      <figcaption><b>Летун</b><span class="meta">flyer · white / gold / blue / green / red / neutral</span>
+      <code class="path" data-copy="units/flyer-gold-128.png">units/flyer-gold-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview unit-preview"><img src="units/spider-gold-128.png" alt="Паук" loading="lazy" /></div>
+      <figcaption><b>Паук</b><span class="meta">spider · white / gold / blue / green / red / neutral</span>
+      <code class="path" data-copy="units/spider-gold-128.png">units/spider-gold-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview unit-preview"><img src="units/croc-gold-128.png" alt="Крокодил" loading="lazy" /></div>
+      <figcaption><b>Крокодил</b><span class="meta">croc · white / gold / blue / green / red / neutral</span>
+      <code class="path" data-copy="units/croc-gold-128.png">units/croc-gold-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview unit-preview"><img src="units/demon-gold-128.png" alt="Демон" loading="lazy" /></div>
+      <figcaption><b>Демон</b><span class="meta">demon · white / gold / blue / green / red / neutral</span>
+      <code class="path" data-copy="units/demon-gold-128.png">units/demon-gold-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview unit-preview"><img src="units/undead-gold-128.png" alt="Нежить" loading="lazy" /></div>
+      <figcaption><b>Нежить</b><span class="meta">undead · white / gold / blue / green / red / neutral</span>
+      <code class="path" data-copy="units/undead-gold-128.png">units/undead-gold-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview unit-preview"><img src="units/pixie-gold-128.png" alt="Пикси" loading="lazy" /></div>
+      <figcaption><b>Пикси</b><span class="meta">pixie · white / gold / blue / green / red / neutral</span>
+      <code class="path" data-copy="units/pixie-gold-128.png">units/pixie-gold-128.png</code></figcaption>
+    </figure></div></section>
+  <section id="items"><h2>Иконки предметов 8×8</h2><div class="grid"><figure class="card">
+      <div class="preview item-preview"><img src="items/treasure-128.png" alt="Сокровище" loading="lazy" /></div>
+      <figcaption><b>Сокровище</b><span class="meta">treasure</span>
+      <code class="path" data-copy="items/treasure-128.png">items/treasure-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview item-preview"><img src="items/weapon-128.png" alt="Оружие" loading="lazy" /></div>
+      <figcaption><b>Оружие</b><span class="meta">weapon</span>
+      <code class="path" data-copy="items/weapon-128.png">items/weapon-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview item-preview"><img src="items/shield-128.png" alt="Щит" loading="lazy" /></div>
+      <figcaption><b>Щит</b><span class="meta">shield</span>
+      <code class="path" data-copy="items/shield-128.png">items/shield-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview item-preview"><img src="items/potion-128.png" alt="Зелье" loading="lazy" /></div>
+      <figcaption><b>Зелье</b><span class="meta">potion</span>
+      <code class="path" data-copy="items/potion-128.png">items/potion-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview item-preview"><img src="items/food-128.png" alt="Еда" loading="lazy" /></div>
+      <figcaption><b>Еда</b><span class="meta">food</span>
+      <code class="path" data-copy="items/food-128.png">items/food-128.png</code></figcaption>
+    </figure>
+<figure class="card">
+      <div class="preview item-preview"><img src="items/other-128.png" alt="Прочее" loading="lazy" /></div>
+      <figcaption><b>Прочее</b><span class="meta">other</span>
+      <code class="path" data-copy="items/other-128.png">items/other-128.png</code></figcaption>
+    </figure></div></section>
+  <section id="patterns"><h2>Бесшовные паттерны для фонов</h2><div class="grid"><figure class="card wide">
+      <div class="preview pattern-preview" style="background-image:url('patterns/grass-256.png')"></div>
+      <figcaption><b>Трава (бесшовный паттерн 256×256)</b><code class="path" data-copy="patterns/grass-256.png">patterns/grass-256.png</code></figcaption>
+    </figure>
+<figure class="card wide">
+      <div class="preview pattern-preview" style="background-image:url('patterns/tall_grass-256.png')"></div>
+      <figcaption><b>Высокая трава (бесшовный паттерн 256×256)</b><code class="path" data-copy="patterns/tall_grass-256.png">patterns/tall_grass-256.png</code></figcaption>
+    </figure>
+<figure class="card wide">
+      <div class="preview pattern-preview" style="background-image:url('patterns/forest-256.png')"></div>
+      <figcaption><b>Лес (бесшовный паттерн 256×256)</b><code class="path" data-copy="patterns/forest-256.png">patterns/forest-256.png</code></figcaption>
+    </figure>
+<figure class="card wide">
+      <div class="preview pattern-preview" style="background-image:url('patterns/swamp-256.png')"></div>
+      <figcaption><b>Болото (бесшовный паттерн 256×256)</b><code class="path" data-copy="patterns/swamp-256.png">patterns/swamp-256.png</code></figcaption>
+    </figure>
+<figure class="card wide">
+      <div class="preview pattern-preview" style="background-image:url('patterns/water-256.png')"></div>
+      <figcaption><b>Вода (бесшовный паттерн 256×256)</b><code class="path" data-copy="patterns/water-256.png">patterns/water-256.png</code></figcaption>
+    </figure>
+<figure class="card wide">
+      <div class="preview pattern-preview" style="background-image:url('patterns/road-256.png')"></div>
+      <figcaption><b>Дорога (бесшовный паттерн 256×256)</b><code class="path" data-copy="patterns/road-256.png">patterns/road-256.png</code></figcaption>
+    </figure>
+<figure class="card wide">
+      <div class="preview pattern-preview" style="background-image:url('patterns/floor-256.png')"></div>
+      <figcaption><b>Пол (бесшовный паттерн 256×256)</b><code class="path" data-copy="patterns/floor-256.png">patterns/floor-256.png</code></figcaption>
+    </figure>
+<figure class="card wide">
+      <div class="preview pattern-preview" style="background-image:url('patterns/wall-256.png')"></div>
+      <figcaption><b>Стена (бесшовный паттерн 256×256)</b><code class="path" data-copy="patterns/wall-256.png">patterns/wall-256.png</code></figcaption>
+    </figure>
+<figure class="card wide">
+      <div class="preview pattern-preview" style="background-image:url('patterns/door-256.png')"></div>
+      <figcaption><b>Дверь (бесшовный паттерн 256×256)</b><code class="path" data-copy="patterns/door-256.png">patterns/door-256.png</code></figcaption>
+    </figure>
+<figure class="card wide">
+      <div class="preview pattern-preview" style="background-image:url('patterns/rock-256.png')"></div>
+      <figcaption><b>Скала (бесшовный паттерн 256×256)</b><code class="path" data-copy="patterns/rock-256.png">patterns/rock-256.png</code></figcaption>
+    </figure></div></section>
+  <section id="scenes"><h2>Готовые сцены</h2><div class="scene-grid"><figure class="card wide">
+      <div class="preview scene-preview"><img src="scenes/scene-topdown-1024.png" alt="Сцена сверху 1024×640" loading="lazy" /></div>
+      <figcaption><b>Сцена сверху 1024×640</b><span class="meta">1024×640</span>
+      <code class="path" data-copy="scenes/scene-topdown-1024.png">scenes/scene-topdown-1024.png</code></figcaption>
+    </figure>
+<figure class="card wide">
+      <div class="preview scene-preview"><img src="scenes/scene-iso-640.png" alt="Изометрическая сцена" loading="lazy" /></div>
+      <figcaption><b>Изометрическая сцена</b><span class="meta">720×410</span>
+      <code class="path" data-copy="scenes/scene-iso-640.png">scenes/scene-iso-640.png</code></figcaption>
+    </figure></div></section>
+</main>
+<div class="toast" id="toast">Путь скопирован</div>
+<script>
+  const toast = document.getElementById('toast');
+  document.querySelectorAll('[data-copy]').forEach((el) => {
+    el.addEventListener('click', async () => {
+      const text = el.getAttribute('data-copy');
+      try { await navigator.clipboard.writeText(text); } catch { /* clipboard may be blocked */ }
+      toast.textContent = 'Скопировано: ' + text;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 1400);
+    });
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,832 @@
+{
+  "generatedBy": "scripts/export-landing-assets.mjs",
+  "license": "Own art of the remake (no original Mythos/Blade assets)",
+  "sections": {
+    "tiles": [
+      {
+        "id": "grass",
+        "name": "Трава",
+        "baseColor": "#1fa02f",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/grass-64.png",
+            "ink": "tiles/ink/grass-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/grass-128.png",
+            "ink": "tiles/ink/grass-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/grass-256.png",
+            "ink": "tiles/ink/grass-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/grass-64.png",
+          "128": "tiles/iso/grass-128.png"
+        }
+      },
+      {
+        "id": "tall_grass",
+        "name": "Высокая трава",
+        "baseColor": "#14a020",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/tall_grass-64.png",
+            "ink": "tiles/ink/tall_grass-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/tall_grass-128.png",
+            "ink": "tiles/ink/tall_grass-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/tall_grass-256.png",
+            "ink": "tiles/ink/tall_grass-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/tall_grass-64.png",
+          "128": "tiles/iso/tall_grass-128.png"
+        }
+      },
+      {
+        "id": "forest",
+        "name": "Лес",
+        "baseColor": "#0a6e18",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/forest-64.png",
+            "ink": "tiles/ink/forest-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/forest-128.png",
+            "ink": "tiles/ink/forest-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/forest-256.png",
+            "ink": "tiles/ink/forest-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/forest-64.png",
+          "128": "tiles/iso/forest-128.png"
+        }
+      },
+      {
+        "id": "swamp",
+        "name": "Болото",
+        "baseColor": "#4f6a3a",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/swamp-64.png",
+            "ink": "tiles/ink/swamp-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/swamp-128.png",
+            "ink": "tiles/ink/swamp-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/swamp-256.png",
+            "ink": "tiles/ink/swamp-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/swamp-64.png",
+          "128": "tiles/iso/swamp-128.png"
+        }
+      },
+      {
+        "id": "water",
+        "name": "Вода",
+        "baseColor": "#1a4fd0",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/water-64.png",
+            "ink": "tiles/ink/water-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/water-128.png",
+            "ink": "tiles/ink/water-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/water-256.png",
+            "ink": "tiles/ink/water-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/water-64.png",
+          "128": "tiles/iso/water-128.png"
+        }
+      },
+      {
+        "id": "road",
+        "name": "Дорога",
+        "baseColor": "#c0b070",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/road-64.png",
+            "ink": "tiles/ink/road-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/road-128.png",
+            "ink": "tiles/ink/road-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/road-256.png",
+            "ink": "tiles/ink/road-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/road-64.png",
+          "128": "tiles/iso/road-128.png"
+        }
+      },
+      {
+        "id": "floor",
+        "name": "Пол",
+        "baseColor": "#707070",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/floor-64.png",
+            "ink": "tiles/ink/floor-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/floor-128.png",
+            "ink": "tiles/ink/floor-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/floor-256.png",
+            "ink": "tiles/ink/floor-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/floor-64.png",
+          "128": "tiles/iso/floor-128.png"
+        }
+      },
+      {
+        "id": "wall",
+        "name": "Стена",
+        "baseColor": "#e0e0e0",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/wall-64.png",
+            "ink": "tiles/ink/wall-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/wall-128.png",
+            "ink": "tiles/ink/wall-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/wall-256.png",
+            "ink": "tiles/ink/wall-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/wall-64.png",
+          "128": "tiles/iso/wall-128.png"
+        }
+      },
+      {
+        "id": "door",
+        "name": "Дверь",
+        "baseColor": "#d0a040",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/door-64.png",
+            "ink": "tiles/ink/door-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/door-128.png",
+            "ink": "tiles/ink/door-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/door-256.png",
+            "ink": "tiles/ink/door-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/door-64.png",
+          "128": "tiles/iso/door-128.png"
+        }
+      },
+      {
+        "id": "rock",
+        "name": "Скала",
+        "baseColor": "#909090",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/rock-64.png",
+            "ink": "tiles/ink/rock-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/rock-128.png",
+            "ink": "tiles/ink/rock-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/rock-256.png",
+            "ink": "tiles/ink/rock-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/rock-64.png",
+          "128": "tiles/iso/rock-128.png"
+        }
+      },
+      {
+        "id": "bridge",
+        "name": "Мост",
+        "baseColor": "#a07840",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/bridge-64.png",
+            "ink": "tiles/ink/bridge-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/bridge-128.png",
+            "ink": "tiles/ink/bridge-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/bridge-256.png",
+            "ink": "tiles/ink/bridge-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/bridge-64.png",
+          "128": "tiles/iso/bridge-128.png"
+        }
+      },
+      {
+        "id": "vine",
+        "name": "Лозы",
+        "baseColor": "#1f8f4f",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/vine-64.png",
+            "ink": "tiles/ink/vine-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/vine-128.png",
+            "ink": "tiles/ink/vine-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/vine-256.png",
+            "ink": "tiles/ink/vine-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/vine-64.png",
+          "128": "tiles/iso/vine-128.png"
+        }
+      },
+      {
+        "id": "fire",
+        "name": "Огонь",
+        "baseColor": "#ff6020",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/fire-64.png",
+            "ink": "tiles/ink/fire-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/fire-128.png",
+            "ink": "tiles/ink/fire-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/fire-256.png",
+            "ink": "tiles/ink/fire-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/fire-64.png",
+          "128": "tiles/iso/fire-128.png"
+        }
+      },
+      {
+        "id": "blob",
+        "name": "Слизь",
+        "baseColor": "#9f30d0",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/blob-64.png",
+            "ink": "tiles/ink/blob-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/blob-128.png",
+            "ink": "tiles/ink/blob-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/blob-256.png",
+            "ink": "tiles/ink/blob-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/blob-64.png",
+          "128": "tiles/iso/blob-128.png"
+        }
+      },
+      {
+        "id": "cauldron",
+        "name": "Котёл",
+        "baseColor": "#404040",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/cauldron-64.png",
+            "ink": "tiles/ink/cauldron-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/cauldron-128.png",
+            "ink": "tiles/ink/cauldron-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/cauldron-256.png",
+            "ink": "tiles/ink/cauldron-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/cauldron-64.png",
+          "128": "tiles/iso/cauldron-128.png"
+        }
+      },
+      {
+        "id": "portal",
+        "name": "Портал",
+        "baseColor": "#ffff00",
+        "files": {
+          "64": {
+            "filled": "tiles/topdown/portal-64.png",
+            "ink": "tiles/ink/portal-64.png"
+          },
+          "128": {
+            "filled": "tiles/topdown/portal-128.png",
+            "ink": "tiles/ink/portal-128.png"
+          },
+          "256": {
+            "filled": "tiles/topdown/portal-256.png",
+            "ink": "tiles/ink/portal-256.png"
+          }
+        },
+        "iso": {
+          "64": "tiles/iso/portal-64.png",
+          "128": "tiles/iso/portal-128.png"
+        }
+      }
+    ],
+    "units": [
+      {
+        "id": "wizard",
+        "name": "Волшебник",
+        "files": {
+          "white": {
+            "128": "units/wizard-white-128.png",
+            "256": "units/wizard-white-256.png"
+          },
+          "gold": {
+            "128": "units/wizard-gold-128.png",
+            "256": "units/wizard-gold-256.png"
+          },
+          "blue": {
+            "128": "units/wizard-blue-128.png",
+            "256": "units/wizard-blue-256.png"
+          },
+          "green": {
+            "128": "units/wizard-green-128.png",
+            "256": "units/wizard-green-256.png"
+          },
+          "red": {
+            "128": "units/wizard-red-128.png",
+            "256": "units/wizard-red-256.png"
+          },
+          "neutral": {
+            "128": "units/wizard-neutral-128.png",
+            "256": "units/wizard-neutral-256.png"
+          }
+        }
+      },
+      {
+        "id": "dragon",
+        "name": "Дракон",
+        "files": {
+          "white": {
+            "128": "units/dragon-white-128.png",
+            "256": "units/dragon-white-256.png"
+          },
+          "gold": {
+            "128": "units/dragon-gold-128.png",
+            "256": "units/dragon-gold-256.png"
+          },
+          "blue": {
+            "128": "units/dragon-blue-128.png",
+            "256": "units/dragon-blue-256.png"
+          },
+          "green": {
+            "128": "units/dragon-green-128.png",
+            "256": "units/dragon-green-256.png"
+          },
+          "red": {
+            "128": "units/dragon-red-128.png",
+            "256": "units/dragon-red-256.png"
+          },
+          "neutral": {
+            "128": "units/dragon-neutral-128.png",
+            "256": "units/dragon-neutral-256.png"
+          }
+        }
+      },
+      {
+        "id": "imp",
+        "name": "Гоблин / гном",
+        "files": {
+          "white": {
+            "128": "units/imp-white-128.png",
+            "256": "units/imp-white-256.png"
+          },
+          "gold": {
+            "128": "units/imp-gold-128.png",
+            "256": "units/imp-gold-256.png"
+          },
+          "blue": {
+            "128": "units/imp-blue-128.png",
+            "256": "units/imp-blue-256.png"
+          },
+          "green": {
+            "128": "units/imp-green-128.png",
+            "256": "units/imp-green-256.png"
+          },
+          "red": {
+            "128": "units/imp-red-128.png",
+            "256": "units/imp-red-256.png"
+          },
+          "neutral": {
+            "128": "units/imp-neutral-128.png",
+            "256": "units/imp-neutral-256.png"
+          }
+        }
+      },
+      {
+        "id": "brute",
+        "name": "Тролль / великан",
+        "files": {
+          "white": {
+            "128": "units/brute-white-128.png",
+            "256": "units/brute-white-256.png"
+          },
+          "gold": {
+            "128": "units/brute-gold-128.png",
+            "256": "units/brute-gold-256.png"
+          },
+          "blue": {
+            "128": "units/brute-blue-128.png",
+            "256": "units/brute-blue-256.png"
+          },
+          "green": {
+            "128": "units/brute-green-128.png",
+            "256": "units/brute-green-256.png"
+          },
+          "red": {
+            "128": "units/brute-red-128.png",
+            "256": "units/brute-red-256.png"
+          },
+          "neutral": {
+            "128": "units/brute-neutral-128.png",
+            "256": "units/brute-neutral-256.png"
+          }
+        }
+      },
+      {
+        "id": "beast",
+        "name": "Зверь",
+        "files": {
+          "white": {
+            "128": "units/beast-white-128.png",
+            "256": "units/beast-white-256.png"
+          },
+          "gold": {
+            "128": "units/beast-gold-128.png",
+            "256": "units/beast-gold-256.png"
+          },
+          "blue": {
+            "128": "units/beast-blue-128.png",
+            "256": "units/beast-blue-256.png"
+          },
+          "green": {
+            "128": "units/beast-green-128.png",
+            "256": "units/beast-green-256.png"
+          },
+          "red": {
+            "128": "units/beast-red-128.png",
+            "256": "units/beast-red-256.png"
+          },
+          "neutral": {
+            "128": "units/beast-neutral-128.png",
+            "256": "units/beast-neutral-256.png"
+          }
+        }
+      },
+      {
+        "id": "flyer",
+        "name": "Летун",
+        "files": {
+          "white": {
+            "128": "units/flyer-white-128.png",
+            "256": "units/flyer-white-256.png"
+          },
+          "gold": {
+            "128": "units/flyer-gold-128.png",
+            "256": "units/flyer-gold-256.png"
+          },
+          "blue": {
+            "128": "units/flyer-blue-128.png",
+            "256": "units/flyer-blue-256.png"
+          },
+          "green": {
+            "128": "units/flyer-green-128.png",
+            "256": "units/flyer-green-256.png"
+          },
+          "red": {
+            "128": "units/flyer-red-128.png",
+            "256": "units/flyer-red-256.png"
+          },
+          "neutral": {
+            "128": "units/flyer-neutral-128.png",
+            "256": "units/flyer-neutral-256.png"
+          }
+        }
+      },
+      {
+        "id": "spider",
+        "name": "Паук",
+        "files": {
+          "white": {
+            "128": "units/spider-white-128.png",
+            "256": "units/spider-white-256.png"
+          },
+          "gold": {
+            "128": "units/spider-gold-128.png",
+            "256": "units/spider-gold-256.png"
+          },
+          "blue": {
+            "128": "units/spider-blue-128.png",
+            "256": "units/spider-blue-256.png"
+          },
+          "green": {
+            "128": "units/spider-green-128.png",
+            "256": "units/spider-green-256.png"
+          },
+          "red": {
+            "128": "units/spider-red-128.png",
+            "256": "units/spider-red-256.png"
+          },
+          "neutral": {
+            "128": "units/spider-neutral-128.png",
+            "256": "units/spider-neutral-256.png"
+          }
+        }
+      },
+      {
+        "id": "croc",
+        "name": "Крокодил",
+        "files": {
+          "white": {
+            "128": "units/croc-white-128.png",
+            "256": "units/croc-white-256.png"
+          },
+          "gold": {
+            "128": "units/croc-gold-128.png",
+            "256": "units/croc-gold-256.png"
+          },
+          "blue": {
+            "128": "units/croc-blue-128.png",
+            "256": "units/croc-blue-256.png"
+          },
+          "green": {
+            "128": "units/croc-green-128.png",
+            "256": "units/croc-green-256.png"
+          },
+          "red": {
+            "128": "units/croc-red-128.png",
+            "256": "units/croc-red-256.png"
+          },
+          "neutral": {
+            "128": "units/croc-neutral-128.png",
+            "256": "units/croc-neutral-256.png"
+          }
+        }
+      },
+      {
+        "id": "demon",
+        "name": "Демон",
+        "files": {
+          "white": {
+            "128": "units/demon-white-128.png",
+            "256": "units/demon-white-256.png"
+          },
+          "gold": {
+            "128": "units/demon-gold-128.png",
+            "256": "units/demon-gold-256.png"
+          },
+          "blue": {
+            "128": "units/demon-blue-128.png",
+            "256": "units/demon-blue-256.png"
+          },
+          "green": {
+            "128": "units/demon-green-128.png",
+            "256": "units/demon-green-256.png"
+          },
+          "red": {
+            "128": "units/demon-red-128.png",
+            "256": "units/demon-red-256.png"
+          },
+          "neutral": {
+            "128": "units/demon-neutral-128.png",
+            "256": "units/demon-neutral-256.png"
+          }
+        }
+      },
+      {
+        "id": "undead",
+        "name": "Нежить",
+        "files": {
+          "white": {
+            "128": "units/undead-white-128.png",
+            "256": "units/undead-white-256.png"
+          },
+          "gold": {
+            "128": "units/undead-gold-128.png",
+            "256": "units/undead-gold-256.png"
+          },
+          "blue": {
+            "128": "units/undead-blue-128.png",
+            "256": "units/undead-blue-256.png"
+          },
+          "green": {
+            "128": "units/undead-green-128.png",
+            "256": "units/undead-green-256.png"
+          },
+          "red": {
+            "128": "units/undead-red-128.png",
+            "256": "units/undead-red-256.png"
+          },
+          "neutral": {
+            "128": "units/undead-neutral-128.png",
+            "256": "units/undead-neutral-256.png"
+          }
+        }
+      },
+      {
+        "id": "pixie",
+        "name": "Пикси",
+        "files": {
+          "white": {
+            "128": "units/pixie-white-128.png",
+            "256": "units/pixie-white-256.png"
+          },
+          "gold": {
+            "128": "units/pixie-gold-128.png",
+            "256": "units/pixie-gold-256.png"
+          },
+          "blue": {
+            "128": "units/pixie-blue-128.png",
+            "256": "units/pixie-blue-256.png"
+          },
+          "green": {
+            "128": "units/pixie-green-128.png",
+            "256": "units/pixie-green-256.png"
+          },
+          "red": {
+            "128": "units/pixie-red-128.png",
+            "256": "units/pixie-red-256.png"
+          },
+          "neutral": {
+            "128": "units/pixie-neutral-128.png",
+            "256": "units/pixie-neutral-256.png"
+          }
+        }
+      }
+    ],
+    "items": [
+      {
+        "id": "treasure",
+        "name": "Сокровище",
+        "files": {
+          "64": "items/treasure-64.png",
+          "128": "items/treasure-128.png",
+          "256": "items/treasure-256.png"
+        }
+      },
+      {
+        "id": "weapon",
+        "name": "Оружие",
+        "files": {
+          "64": "items/weapon-64.png",
+          "128": "items/weapon-128.png",
+          "256": "items/weapon-256.png"
+        }
+      },
+      {
+        "id": "shield",
+        "name": "Щит",
+        "files": {
+          "64": "items/shield-64.png",
+          "128": "items/shield-128.png",
+          "256": "items/shield-256.png"
+        }
+      },
+      {
+        "id": "potion",
+        "name": "Зелье",
+        "files": {
+          "64": "items/potion-64.png",
+          "128": "items/potion-128.png",
+          "256": "items/potion-256.png"
+        }
+      },
+      {
+        "id": "food",
+        "name": "Еда",
+        "files": {
+          "64": "items/food-64.png",
+          "128": "items/food-128.png",
+          "256": "items/food-256.png"
+        }
+      },
+      {
+        "id": "other",
+        "name": "Прочее",
+        "files": {
+          "64": "items/other-64.png",
+          "128": "items/other-128.png",
+          "256": "items/other-256.png"
+        }
+      }
+    ],
+    "patterns": [
+      {
+        "id": "grass",
+        "name": "Трава (бесшовный паттерн 256×256)",
+        "file": "patterns/grass-256.png"
+      },
+      {
+        "id": "tall_grass",
+        "name": "Высокая трава (бесшовный паттерн 256×256)",
+        "file": "patterns/tall_grass-256.png"
+      },
+      {
+        "id": "forest",
+        "name": "Лес (бесшовный паттерн 256×256)",
+        "file": "patterns/forest-256.png"
+      },
+      {
+        "id": "swamp",
+        "name": "Болото (бесшовный паттерн 256×256)",
+        "file": "patterns/swamp-256.png"
+      },
+      {
+        "id": "water",
+        "name": "Вода (бесшовный паттерн 256×256)",
+        "file": "patterns/water-256.png"
+      },
+      {
+        "id": "road",
+        "name": "Дорога (бесшовный паттерн 256×256)",
+        "file": "patterns/road-256.png"
+      },
+      {
+        "id": "floor",
+        "name": "Пол (бесшовный паттерн 256×256)",
+        "file": "patterns/floor-256.png"
+      },
+      {
+        "id": "wall",
+        "name": "Стена (бесшовный паттерн 256×256)",
+        "file": "patterns/wall-256.png"
+      },
+      {
+        "id": "door",
+        "name": "Дверь (бесшовный паттерн 256×256)",
+        "file": "patterns/door-256.png"
+      },
+      {
+        "id": "rock",
+        "name": "Скала (бесшовный паттерн 256×256)",
+        "file": "patterns/rock-256.png"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "scene-topdown",
+        "name": "Сцена сверху 1024×640",
+        "file": "scenes/scene-topdown-1024.png",
+        "width": 1024,
+        "height": 640
+      },
+      {
+        "id": "scene-iso",
+        "name": "Изометрическая сцена",
+        "file": "scenes/scene-iso-640.png",
+        "width": 720,
+        "height": 410
+      }
+    ]
+  }
+}

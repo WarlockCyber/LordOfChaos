@@ -1,0 +1,276 @@
+// 3D model library for the isometric view.
+//
+// Models are standard glTF 2.0 files under public/models/:
+//   - KayKit Character Pack: Adventurers (CC0, Kay Lousberg) — Mage.glb
+//   - Quaternius Ultimate Monsters (CC0, Quaternius) — *.gltf
+// See docs/models.md for sources and licenses.
+//
+// Every asset lists the clip names for the semantic animation slots used by
+// the renderer (idle, walk, attack, hit, death, cast). Missing slots are
+// simply skipped; a unit without a model falls back to the 2D sprite.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+export interface ClipMap {
+  idle?: string;
+  walk?: string;
+  attack?: string;
+  hit?: string;
+  death?: string;
+  cast?: string;
+}
+
+export interface ModelAssetDef {
+  file: string;
+  /** Target height in world units (one map cell = 1) after normalisation. */
+  height: number;
+  /** Extra yaw rotation (radians) if the model's forward axis is not +Z. */
+  yaw?: number;
+  clips: ClipMap;
+}
+
+export interface ModelAsset {
+  scene: THREE.Group;
+  animations: THREE.AnimationClip[];
+  def: ModelAssetDef;
+}
+
+const GROUND_CLIPS: ClipMap = {
+  idle: 'Idle',
+  walk: 'Walk',
+  attack: 'Punch',
+  hit: 'HitReact',
+  death: 'Death',
+};
+
+const FLY_CLIPS: ClipMap = {
+  idle: 'Flying_Idle',
+  walk: 'Fast_Flying',
+  attack: 'Headbutt',
+  hit: 'HitReact',
+  death: 'Death',
+};
+
+const QUATERNIUS_SMALL_CLIPS: ClipMap = {
+  idle: 'Idle',
+  walk: 'Walk',
+  attack: 'Bite_Front',
+  hit: 'HitRecieve',
+  death: 'Death',
+};
+
+// Item models: KayKit Dungeon Remastered (CC0, Kay Lousberg).
+const ITEM_MODEL_DEFS: Record<string, ModelAssetDef> = {
+  item_chest_gold: { file: 'models/kaykit/items/chest_gold.glb', height: 0.62, clips: {} },
+  item_chest: { file: 'models/kaykit/items/chest.glb', height: 0.55, clips: {} },
+  item_coin_stack: { file: 'models/kaykit/items/coin_stack_medium.gltf.glb', height: 0.3, clips: {} },
+  item_coin_stack_small: { file: 'models/kaykit/items/coin_stack_small.gltf.glb', height: 0.24, clips: {} },
+  item_coin: { file: 'models/kaykit/items/coin.gltf.glb', height: 0.2, clips: {} },
+  item_sword_shield: { file: 'models/kaykit/items/sword_shield.gltf.glb', height: 0.6, clips: {} },
+  item_sword_shield_gold: { file: 'models/kaykit/items/sword_shield_gold.gltf.glb', height: 0.62, clips: {} },
+  item_bottle_green: { file: 'models/kaykit/items/bottle_A_green.gltf.glb', height: 0.48, clips: {} },
+  item_bottle_brown: { file: 'models/kaykit/items/bottle_A_brown.gltf.glb', height: 0.48, clips: {} },
+  item_plate_food_a: { file: 'models/kaykit/items/plate_food_A.gltf.glb', height: 0.32, clips: {} },
+  item_plate_food_b: { file: 'models/kaykit/items/plate_food_B.gltf.glb', height: 0.32, clips: {} },
+  item_key: { file: 'models/kaykit/items/key.gltf.glb', height: 0.3, clips: {} },
+  item_box: { file: 'models/kaykit/items/box_small_decorated.gltf.glb', height: 0.48, clips: {} },
+};
+
+// Scenery models placed on terrain cells (KayKit Medieval Hexagon Pack and
+// KayKit Restaurant Bits, both CC0).
+const SCENERY_MODEL_DEFS: Record<string, ModelAssetDef> = {
+  tree_a: { file: 'models/kaykit/nature/tree_single_A.gltf', height: 1.55, clips: {} },
+  tree_b: { file: 'models/kaykit/nature/tree_single_B.gltf', height: 1.55, clips: {} },
+  door_wall: { file: 'models/kaykit/dungeon/wall_doorway.glb', height: 1.5, clips: {} },
+};
+
+export const MODEL_ASSETS: Record<string, ModelAssetDef> = {
+  mage: {
+    file: 'models/kaykit/Mage.glb',
+    height: 1.55,
+    clips: {
+      idle: 'Idle',
+      walk: 'Walking_A',
+      attack: '1H_Melee_Attack_Chop',
+      hit: 'Hit_A',
+      death: 'Death_A',
+      cast: 'Spellcast_Shoot',
+    },
+  },
+  orc: { file: 'models/q/Orc.gltf', height: 1.25, clips: GROUND_CLIPS },
+  yeti: { file: 'models/q/Yeti.gltf', height: 1.5, clips: GROUND_CLIPS },
+  blue_demon: { file: 'models/q/BlueDemon.gltf', height: 1.65, clips: GROUND_CLIPS },
+  demon: { file: 'models/q/DemonBig.gltf', height: 1.6, clips: GROUND_CLIPS },
+  wizard_figure: {
+    file: 'models/q/Wizard.gltf',
+    height: 1.35,
+    clips: {
+      idle: 'Idle',
+      walk: 'Walk',
+      attack: 'Bite_Front',
+      hit: 'HitRecieve',
+      death: 'Death',
+    },
+  },
+  cat: { file: 'models/q/Cat.gltf', height: 0.9, clips: QUATERNIUS_SMALL_CLIPS },
+  dog: { file: 'models/q/Dog.gltf', height: 0.9, clips: QUATERNIUS_SMALL_CLIPS },
+  dino: { file: 'models/q/Dino.gltf', height: 1.2, clips: GROUND_CLIPS },
+  spider: {
+    file: 'models/creatures/spider.glb',
+    height: 0.55,
+    clips: { idle: 'idle-loop', walk: 'walk-loop', attack: 'attack' },
+  },
+  fish: { file: 'models/q/Fish.gltf', height: 0.95, clips: GROUND_CLIPS },
+  pigeon: { file: 'models/q/Pigeon.gltf', height: 0.85, clips: FLY_CLIPS },
+  dragon: { file: 'models/q/Dragon.gltf', height: 1.35, clips: FLY_CLIPS },
+  ghost: { file: 'models/q/Ghost.gltf', height: 1.15, clips: FLY_CLIPS },
+  ghost_skull: { file: 'models/q/GhostSkull.gltf', height: 1.15, clips: FLY_CLIPS },
+};
+
+Object.assign(MODEL_ASSETS, ITEM_MODEL_DEFS, SCENERY_MODEL_DEFS);
+
+/** Item defId -> 3D item model asset key (KayKit Dungeon Remastered). */
+export const ITEM_MODELS: Record<string, { asset: string; scale?: number; spin?: boolean }> = {
+  gems: { asset: 'item_chest_gold', spin: true },
+  gold: { asset: 'item_coin_stack', spin: true },
+  ring: { asset: 'item_coin', spin: true },
+  sword: { asset: 'item_sword_shield', spin: true },
+  knife: { asset: 'item_sword_shield', scale: 0.8, spin: true },
+  shield: { asset: 'item_sword_shield', spin: true },
+  bow: { asset: 'item_sword_shield', scale: 0.85, spin: true },
+  spear: { asset: 'item_sword_shield', spin: true },
+  axe: { asset: 'item_sword_shield', spin: true },
+  magic_sword: { asset: 'item_sword_shield_gold', spin: true },
+  magic_knife: { asset: 'item_sword_shield_gold', scale: 0.8, spin: true },
+  magic_shield: { asset: 'item_sword_shield_gold', spin: true },
+  magic_spear: { asset: 'item_sword_shield_gold', spin: true },
+  magic_axe: { asset: 'item_sword_shield_gold', spin: true },
+  magic_bow: { asset: 'item_sword_shield_gold', scale: 0.85, spin: true },
+  apple: { asset: 'item_plate_food_a', spin: true },
+  food: { asset: 'item_plate_food_b', spin: true },
+  potion: { asset: 'item_bottle_green', spin: true },
+};
+
+export function itemModelFor(defId: string, potion = false): { asset: string; scale?: number; spin?: boolean } | null {
+  if (potion) return { asset: 'item_bottle_brown', spin: true };
+  return ITEM_MODELS[defId] ?? null;
+}
+
+/** defId -> model asset + size multiplier relative to the asset height. */
+export const UNIT_MODELS: Record<string, { asset: string; scale?: number }> = {
+  wizard: { asset: 'mage' },
+  gold_dragon: { asset: 'dragon', scale: 1.15 },
+  green_dragon: { asset: 'dragon', scale: 1.05 },
+  red_dragon: { asset: 'dragon', scale: 1.1 },
+  pixie: { asset: 'pigeon', scale: 0.55 },
+  dwarf: { asset: 'wizard_figure', scale: 0.8 },
+  goblin: { asset: 'orc', scale: 0.78 },
+  troll: { asset: 'yeti' },
+  giant: { asset: 'blue_demon' },
+  centaur: { asset: 'dino', scale: 0.95 },
+  unicorn: { asset: 'dino', scale: 0.85 },
+  pegasus: { asset: 'pigeon', scale: 1.15 },
+  gryphon: { asset: 'pigeon', scale: 1.25 },
+  elephant: { asset: 'dino', scale: 1.1 },
+  gorilla: { asset: 'yeti', scale: 0.85 },
+  lion: { asset: 'cat', scale: 1.15 },
+  bear: { asset: 'dog', scale: 1.25 },
+  crocodile: { asset: 'fish', scale: 1.2 },
+  giant_bat: { asset: 'pigeon', scale: 6 / 11 },
+  harpy: { asset: 'pigeon', scale: 0.95 },
+  zombie: { asset: 'orc', scale: 0.9 },
+  ghost: { asset: 'ghost' },
+  vampire: { asset: 'wizard_figure' },
+  spectre: { asset: 'ghost_skull' },
+  demon: { asset: 'demon' },
+  giant_spider: { asset: 'spider' },
+};
+
+function resolveUrl(file: string): string {
+  const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+  return `${base.replace(/\/$/, '')}/${file.replace(/^\//, '')}`;
+}
+
+/** Normalise a loaded model: scale to the target height, feet on y=0, forward +Z. */
+function normaliseModel(gltfScene: THREE.Group, def: ModelAssetDef): THREE.Group {
+  const root = new THREE.Group();
+  root.add(gltfScene);
+  gltfScene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(gltfScene);
+  const size = box.getSize(new THREE.Vector3());
+  const height = size.y > 0.0001 ? size.y : 1;
+  const scale = def.height / height;
+  root.scale.setScalar(scale);
+  // Position the model so its feet rest on y=0 and its XZ centre sits at 0.
+  const centre = box.getCenter(new THREE.Vector3());
+  gltfScene.position.x -= centre.x;
+  gltfScene.position.z -= centre.z;
+  gltfScene.position.y -= box.min.y;
+  root.rotation.y = def.yaw ?? 0;
+  return root;
+}
+
+export class ModelLibrary {
+  private loader = new GLTFLoader();
+  private assets = new Map<string, ModelAsset | null>();
+  private pending = new Map<string, Promise<ModelAsset | null>>();
+  private listeners = new Set<() => void>();
+
+  /** Subscribe to "a model finished loading" events (returns an unsubscribe fn). */
+  onChange(cb: () => void): () => void {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+
+  /** Loaded asset, or null when the asset is unknown/failed, or undefined if still loading. */
+  get(assetKey: string): ModelAsset | null | undefined {
+    return this.assets.get(assetKey);
+  }
+
+  load(assetKey: string): Promise<ModelAsset | null> {
+    const existing = this.assets.get(assetKey);
+    if (existing !== undefined) return Promise.resolve(existing);
+    const inFlight = this.pending.get(assetKey);
+    if (inFlight) return inFlight;
+    const def = MODEL_ASSETS[assetKey];
+    if (!def) {
+      this.assets.set(assetKey, null);
+      return Promise.resolve(null);
+    }
+    const promise = this.loader
+      .loadAsync(resolveUrl(def.file))
+      .then((gltf) => {
+        const asset: ModelAsset = {
+          scene: normaliseModel(gltf.scene, def),
+          animations: gltf.animations ?? [],
+          def,
+        };
+        this.assets.set(assetKey, asset);
+        this.notify();
+        return asset;
+      })
+      .catch((err) => {
+        console.warn(`[models] failed to load ${def.file}:`, err);
+        this.assets.set(assetKey, null);
+        this.notify();
+        return null;
+      })
+      .finally(() => {
+        this.pending.delete(assetKey);
+      });
+    this.pending.set(assetKey, promise);
+    return promise;
+  }
+
+  /** Start loading every registered asset; resolves when all settle. */
+  async loadAll(): Promise<void> {
+    await Promise.all(Object.keys(MODEL_ASSETS).map((key) => this.load(key)));
+  }
+
+  private notify(): void {
+    for (const cb of this.listeners) cb();
+  }
+}
+
+/** Shared library instance (models survive renderer re-creation). */
+export const modelLibrary = new ModelLibrary();

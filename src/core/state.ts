@@ -1,0 +1,1801 @@
+import { CREATURES, hasFlag } from './creatures';
+import type { DesignState } from './designer';
+import {
+  applyDamage,
+  effectiveCombat,
+  meleeAttack,
+  attackWithValue,
+  rangedAttackValue,
+  isUndead,
+  smashTerrain,
+} from './combat';
+import { ITEMS } from './items';
+import { distance, parseMap, wrap } from './map';
+import { createRng, type Rng } from './rng';
+import { getScenario } from './scenarios';
+import { SPELLS, SPELL_IDS, spellRange } from './spells';
+import { TERRAIN, TERRAIN_TO_CHAR } from './terrain';
+import type { CreatureDef, FireField, GameEvent, GameState, Player, ScenarioDef, Unit } from './types';
+import { cellOf, spellLineOfSight, unitAt } from './visibility';
+
+export interface ActionResult {
+  ok: boolean;
+  message?: string;
+}
+
+function ok(message?: string): ActionResult {
+  return { ok: true, message };
+}
+function fail(message: string): ActionResult {
+  return { ok: false, message };
+}
+
+function log(state: GameState, text: string, kind: 'info' | 'combat' | 'spell' | 'system' | 'turn' = 'info') {
+  state.log.push({ turn: state.turn, text, kind });
+  if (state.log.length > 300) state.log.splice(0, state.log.length - 300);
+}
+
+/** Push a view-layer event; the view consumes and clears them. */
+export function emit(state: GameState, event: GameEvent): void {
+  state.events.push(event);
+  if (state.events.length > 200) state.events.splice(0, state.events.length - 200);
+}
+
+export function getRng(state: GameState): Rng {
+  state.rngCounter += 1;
+  return createRng((state.seed ^ (state.rngCounter * 0x9e3779b1)) >>> 0);
+}
+
+function rollDice(state: GameState, n: number): number {
+  return getRng(state).int(n);
+}
+
+export function findUnit(state: GameState, id: number): Unit | undefined {
+  return state.units.find((u) => u.id === id);
+}
+
+export function playerOf(state: GameState, id: number): Player | undefined {
+  return state.players.find((p) => p.id === id);
+}
+
+function makeWizard(
+  id: number,
+  playerId: number,
+  name: string,
+  x: number,
+  y: number,
+  overrides: Partial<Unit> = {},
+): Unit {
+  const u: Unit = {
+    id,
+    kind: 'wizard',
+    defId: 'wizard',
+    name,
+    owner: playerId,
+    x,
+    y,
+    apGround: 34,
+    apFly: 0,
+    stamina: 34,
+    maxStamina: 34,
+    con: 34,
+    maxCon: 34,
+    combat: 5,
+    defence: 5,
+    mr: 70,
+    carry: 36,
+    potionFactor: 2,
+    vp: 10,
+    flags: ['ride', 'weapons', 'use'],
+    flying: false,
+    ap: 0,
+    wounds: 0,
+    potionType: 0,
+    potionTurns: 0,
+    tempCombat: 0,
+    tempDefence: 0,
+    alive: true,
+    shieldTurns: 0,
+    shieldBonus: 0,
+    invisible: false,
+    engaged: false,
+    items: [],
+    itemInUse: -1,
+    mana: 80,
+    maxMana: 80,
+    spellLevels: new Array(45).fill(0),
+    spellMax: new Array(45).fill(0),
+    spent: 0,
+    riding: null,
+    riderId: null,
+    ...overrides,
+  };
+  if (overrides.items) {
+    u.items = overrides.items;
+    if (overrides.itemInUse === undefined) u.itemInUse = -1;
+  }
+  return u;
+}
+
+function grantedSpells(levels: Record<string, number>): { levels: number[]; max: number[] } {
+  const l = new Array(45).fill(0);
+  for (const [id, lvl] of Object.entries(levels)) {
+    const i = SPELL_IDS.indexOf(id);
+    if (i >= 0) l[i] = lvl;
+  }
+  return { levels: l, max: [...l] };
+}
+
+const PLAYER_BOOK: Record<string, number> = {
+  goblin: 2,
+  dwarf: 1,
+  centaur: 1,
+  giant_bat: 1,
+  magic_bolt: 3,
+  magic_shield: 2,
+  magic_eye: 1,
+  magic_fire: 2,
+  magic_lightning: 1,
+  teleport: 1,
+  strength_potion: 1,
+  healing_potion: 1,
+  curse: 1,
+};
+
+const AI_WIZARDS: Record<string, { name: string; stats: Partial<Unit>; book: Record<string, number> }> = {
+  many_coloured_land: {
+    name: 'TORQUEMADA',
+    stats: { mana: 120, maxMana: 120, stamina: 68, maxStamina: 68, con: 63, maxCon: 63, combat: 9, defence: 10, mr: 90, carry: 48, vp: 12 },
+    book: {
+      goblin: 2, troll: 1, centaur: 2, elephant: 1, bear: 1, crocodile: 1, giant_bat: 1,
+      harpy: 2, vampire: 2, spectre: 1, strength_potion: 2, protection_potion: 2,
+      invisibility_potion: 2, speed_potion: 2, flying_potion: 2, super_potion: 2,
+      healing_potion: 2, magic_fire: 3, gooey_blob: 2, tangle_vine: 3, flood: 1,
+      magic_bolt: 4, magic_lightning: 2, magic_shield: 3,
+    },
+  },
+  slayers_dungeon: {
+    name: 'ELBO SMOGG',
+    stats: { mana: 140, maxMana: 140, stamina: 68, maxStamina: 68, con: 63, maxCon: 63, combat: 9, defence: 10, mr: 90, carry: 48, vp: 12 },
+    book: {
+      pixie: 2, dwarf: 2, goblin: 1, troll: 1, giant: 2, centaur: 2, gorilla: 1,
+      crocodile: 2, giant_bat: 1, vampire: 1, spectre: 1, demon: 1,
+      strength_potion: 2, protection_potion: 3, invisibility_potion: 2, speed_potion: 1,
+      super_potion: 3, gooey_blob: 3, tangle_vine: 4,
+      magic_bolt: 4, magic_lightning: 3, magic_shield: 4,
+    },
+  },
+  ragarils_domain: {
+    name: 'RAGARIL',
+    stats: { mana: 200, maxMana: 200, stamina: 78, maxStamina: 78, con: 50, maxCon: 50, combat: 13, defence: 18, mr: 90, carry: 48, vp: 12 },
+    book: {
+      pixie: 2, goblin: 2, troll: 2, giant: 2, centaur: 1, gryphon: 2, zombie: 2,
+      vampire: 1, spectre: 2, demon: 1, strength_potion: 3, protection_potion: 3,
+      invisibility_potion: 3, speed_potion: 2, flying_potion: 3, super_potion: 3,
+      healing_potion: 2, magic_bolt: 3, magic_lightning: 3, magic_attack: 1, magic_shield: 4,
+    },
+  },
+};
+
+function makeCreature(
+  state: GameState,
+  def: CreatureDef,
+  owner: number,
+  x: number,
+  y: number,
+): Unit {
+  const id = state.nextUnitId++;
+  const unit: Unit = {
+    id,
+    kind: 'creature',
+    defId: def.id,
+    name: def.name,
+    owner,
+    x: wrap(x, state.width),
+    y: wrap(y, state.height),
+    apGround: def.apGround,
+    apFly: def.apFly,
+    stamina: def.stamina,
+    maxStamina: def.stamina,
+    con: def.constitution,
+    maxCon: def.constitution,
+    combat: def.combat,
+    defence: def.defence,
+    mr: def.mr,
+    carry: def.carry,
+    potionFactor: def.potionFactor,
+    vp: def.vp,
+    flags: [...def.flags],
+    flying: false,
+    ap: def.apGround,
+    wounds: 0,
+    potionType: 0,
+    potionTurns: 0,
+    tempCombat: 0,
+    tempDefence: 0,
+    alive: true,
+    shieldTurns: 0,
+    shieldBonus: 0,
+    invisible: def.id === 'pixie',
+    engaged: false,
+    items: [],
+    itemInUse: -1,
+    spent: 0,
+    riding: null,
+    riderId: null,
+  };
+  state.units.push(unit);
+  return unit;
+}
+
+export interface CreateGameOptions {
+  players?: number; // number of human players, 1..maxPlayers
+  ai?: boolean; // whether AI wizards take part
+  /** Wizard designer result applied to player 1. */
+  design?: DesignState;
+  /** Custom scenario from the map editor; overrides scenarioId lookup. */
+  customScenario?: ScenarioDef;
+}
+
+export function createGame(scenarioId: string, seed = 1, options: CreateGameOptions = {}): GameState {
+  const sc = options.customScenario ?? getScenario(scenarioId);
+  const grid = parseMap(sc.terrain);
+  const rng = createRng(seed ^ 0x1234567);
+  const playerCount = Math.max(1, Math.min(options.players ?? 1, sc.maxPlayers));
+  const state: GameState = {
+    seed: seed >>> 0,
+    scenarioId: sc.id,
+    width: sc.width,
+    height: sc.height,
+    terrain: grid.terrain,
+    units: [],
+    players: [],
+    currentPlayer: 1,
+    turn: 1,
+    phase: 'playing',
+    winner: null,
+    log: [],
+    nextUnitId: 1,
+    nextItemId: 1,
+    rngCounter: 0,
+    fires: [],
+    blobs: [],
+    droppedItems: [],
+    magicEye: null,
+    portal: null,
+    portalAppearTurn: sc.portalBase + rng.int(sc.portalRandom),
+    portalDuration: sc.portalDuration,
+    selectedUnitId: null,
+    events: [],
+    customScenario: options.customScenario ? options.customScenario : null,
+  };
+
+  const colors = [0xffd040, 0x40a0ff, 0x40e070, 0xff6060];
+  const names = ['Волшебник', 'Второй маг', 'Третий маг', 'Четвёртый маг'];
+
+  // Player wizards occupy the start positions in order.
+  const usedStart: { x: number; y: number }[] = [];
+  for (let p = 1; p <= playerCount; p++) {
+    const pos = sc.startPositions[(p - 1) % sc.startPositions.length];
+    usedStart.push(pos);
+    const book = grantedSpells(PLAYER_BOOK);
+    let overrides: Partial<Unit> = {
+      mana: 80,
+      maxMana: 80,
+      spellLevels: book.levels,
+      spellMax: book.max,
+    };
+    if (p === 1 && options.design) {
+      const d = options.design;
+      const levels = [...d.spellLevels];
+      overrides = {
+        mana: d.stats.mana,
+        maxMana: d.stats.mana,
+        apGround: d.stats.ap,
+        stamina: d.stats.stamina,
+        maxStamina: d.stats.stamina,
+        con: d.stats.con,
+        maxCon: d.stats.con,
+        combat: d.stats.combat,
+        defence: d.stats.defence,
+        mr: d.stats.mr,
+        spellLevels: levels,
+        spellMax: [...levels],
+      };
+    }
+    const wizard = makeWizard(state.nextUnitId++, p, p === 1 ? names[0] : names[p - 1], pos.x, pos.y, overrides);
+    state.units.push(wizard);
+    state.players.push({
+      id: p,
+      name: wizard.name,
+      color: colors[(p - 1) % colors.length],
+      isAI: false,
+      wizardId: wizard.id,
+      score: 0,
+      exited: false,
+    });
+  }
+
+  // Enemy wizard for single-player scenarios (AI).
+  const withAI = options.ai ?? playerCount === 1;
+  if (withAI) {
+    const aiDef = AI_WIZARDS[sc.id] ?? AI_WIZARDS.many_coloured_land;
+    const pos = sc.startPositions[playerCount % sc.startPositions.length];
+    const book = grantedSpells(aiDef.book);
+    const aiWizard = makeWizard(state.nextUnitId++, playerCount + 1, aiDef.name, pos.x, pos.y, {
+      ...aiDef.stats,
+      spellLevels: book.levels,
+      spellMax: book.max,
+    });
+    state.units.push(aiWizard);
+    state.players.push({
+      id: playerCount + 1,
+      name: aiDef.name,
+      color: 0xc060ff,
+      isAI: true,
+      wizardId: aiWizard.id,
+      score: 0,
+      exited: false,
+    });
+  }
+
+  // Scatter a few neutral creatures near the centre for flavor.
+  const neutralPlaces: { x: number; y: number; id: string }[] =
+    sc.id === 'slayers_dungeon'
+      ? [
+          { x: 16, y: 15, id: 'giant_bat' },
+          { x: 19, y: 15, id: 'goblin' },
+          { x: 17, y: 19, id: 'troll' },
+        ]
+      : sc.id === 'ragarils_domain'
+        ? [
+            { x: 14, y: 14, id: 'spectre' },
+            { x: 21, y: 21, id: 'zombie' },
+          ]
+        : [
+            { x: 14, y: 14, id: 'giant_bat' },
+            { x: 21, y: 21, id: 'giant_spider' },
+          ];
+  for (const np of neutralPlaces) {
+    if (!unitAt(state, np.x, np.y)) {
+      makeCreature(state, CREATURES[np.id], 0, np.x, np.y);
+    }
+  }
+
+  // Place treasure items on the map.
+  const treasures: { x: number; y: number; defId: string }[] =
+    sc.id === 'slayers_dungeon'
+      ? [
+          { x: 18, y: 17, defId: 'magic_sword' },
+          { x: 16, y: 20, defId: 'gems' },
+          { x: 20, y: 16, defId: 'shield' },
+          { x: 16, y: 17, defId: 'gold' },
+          { x: 15, y: 17, defId: 'key' },
+          { x: 17, y: 20, defId: 'chest' },
+        ]
+      : sc.id === 'ragarils_domain'
+        ? [
+            { x: 12, y: 12, defId: 'gems' },
+            { x: 23, y: 23, defId: 'gold' },
+            { x: 18, y: 17, defId: 'magic_shield' },
+          ]
+        : [
+            { x: 7, y: 14, defId: 'gems' },
+            { x: 30, y: 14, defId: 'gold' },
+            { x: 13, y: 13, defId: 'sword' },
+            { x: 22, y: 22, defId: 'shield' },
+            { x: 6, y: 13, defId: 'key' },
+            { x: 7, y: 13, defId: 'chest' },
+          ];
+  for (const tr of treasures) {
+    state.droppedItems.push({ defId: tr.defId, x: tr.x, y: tr.y });
+  }
+
+  // Wizard 1 moves first.
+  startPlayerTurn(state, state.players[0].id);
+  return state;
+}
+
+// ---------------------------------------------------------------------------
+// Turn structure
+// ---------------------------------------------------------------------------
+
+function hasLivingUnits(state: GameState, playerId: number): boolean {
+  return state.units.some((u) => u.alive && u.owner === playerId);
+}
+
+function terrainDamageFor(state: GameState, unit: Unit): number {
+  const tile = cellOf(state, unit.x, unit.y);
+  if (tile === 'vine') return 8;
+  const fire = state.fires.find((f) => f.x === unit.x && f.y === unit.y);
+  if (fire && fire.owner !== unit.owner) return 25 + 2 * fire.level;
+  const blob = state.blobs.find((b) => b.x === unit.x && b.y === unit.y);
+  if (blob && blob.owner !== unit.owner) return 16 + 2 * Math.max(0, blob.level - 1);
+  return 0;
+}
+
+/** Start-of-turn tick for every unit of the player (original $7560). */
+export function startPlayerTurn(state: GameState, playerId: number): void {
+  state.currentPlayer = playerId;
+  state.magicEye = null;
+  const player = playerOf(state, playerId);
+  if (!player) return;
+  log(state, `Ход ${player.name} (раунд ${state.turn})`, 'turn');
+  emit(state, { type: 'turn', playerId });
+
+  for (const u of state.units) {
+    if (!u.alive || u.owner !== playerId) continue;
+
+    // 1. Potion countdown and invisibility.
+    if (u.potionTurns > 0) {
+      u.potionTurns -= 1;
+      if (u.potionTurns === 0) {
+        if (u.potionType === 5 && u.flying) {
+          u.flying = false;
+          u.ap = u.apGround;
+        }
+        u.potionType = 0;
+      }
+    }
+    u.invisible = u.defId === 'pixie' || u.potionType === 3;
+
+    // 2. Wound and terrain damage.
+    const dmg = 2 * u.wounds + terrainDamageFor(state, u);
+    if (dmg > 0) {
+      const r = applyDamage(state, u, dmg);
+      if (r.killed) {
+        log(state, `${u.name} погибает от ран и стихии.`, 'combat');
+        handleDeath(state, u, null);
+        continue;
+      }
+    }
+
+    // 3. Flying stamina cost (uses AP left from the previous turn).
+    if (u.flying) {
+      u.stamina = Math.max(0, u.stamina - Math.floor(u.ap / 2));
+      if (u.stamina === 0) {
+        u.flying = false;
+      }
+    }
+
+    // 4. Action point restore.
+    let maxAp = u.flying ? (u.apFly > 0 ? u.apFly : u.apGround * 2) : u.apGround;
+    if (u.potionType === 4 || u.potionType === 6) maxAp *= 2;
+    if (u.stamina < Math.floor(u.maxStamina / 6)) maxAp = Math.floor(maxAp / 2);
+    const ratio = Math.max(1, Math.floor(u.maxCon / Math.max(1, u.con)));
+    u.ap = Math.floor(maxAp / ratio);
+
+    // 5. Stamina recovery.
+    let recover = Math.floor(u.maxStamina / 6);
+    if (u.potionType === 4 || u.potionType === 6) recover = Math.floor(u.maxStamina / 2);
+    u.stamina = Math.min(u.maxStamina, u.stamina + recover);
+
+    u.engaged = false;
+  }
+
+  // Once per wizard turn: mana regeneration and Magic Shield countdown.
+  for (const u of state.units) {
+    if (!u.alive || u.owner !== playerId || u.kind !== 'wizard') continue;
+    if (u.mana !== undefined && u.maxMana !== undefined) {
+      u.mana = Math.min(u.maxMana, u.mana + Math.floor(u.maxMana / 25));
+    }
+    if (u.shieldTurns > 0) {
+      u.shieldTurns -= 1;
+      if (u.shieldTurns === 0) u.shieldBonus = 0;
+    }
+  }
+}
+
+export function endTurn(state: GameState): void {
+  if (state.phase !== 'playing') return;
+  const count = state.players.length;
+  let next = state.currentPlayer;
+  for (let i = 0; i < count; i++) {
+    next += 1;
+    if (next > count) {
+      next = 1;
+      endRound(state);
+      if (state.phase !== 'playing') return;
+    }
+    if (hasLivingUnits(state, next)) break;
+  }
+  if (!hasLivingUnits(state, next)) {
+    checkVictory(state);
+    return;
+  }
+  startPlayerTurn(state, next);
+  checkVictory(state);
+}
+
+/** End-of-round effects: fire/blob spread, enchant countdown, portal timing. */
+export function endRound(state: GameState): void {
+  spreadFires(state);
+  spreadBlobs(state);
+
+  // Enchanted weapons count down once per round.
+  for (const u of state.units) {
+    if (!u.alive) continue;
+    for (const it of u.items) {
+      if (it.enchant && it.enchant > 0) {
+        it.enchant -= 1;
+        if (it.enchant === 0) {
+          const def = ITEMS[it.defId];
+          if (def && it.defId.startsWith('magic_')) {
+            const base = it.defId.replace('magic_', '');
+            if (ITEMS[base]) it.defId = base;
+          }
+        }
+      }
+    }
+  }
+
+  // Burnt ground may destroy items.
+  for (let i = state.droppedItems.length - 1; i >= 0; i--) {
+    const it = state.droppedItems[i];
+    const def = ITEMS[it.defId];
+    const tile = cellOf(state, it.x!, it.y!);
+    if (tile === 'water' && !def?.fireproof) {
+      state.droppedItems.splice(i, 1);
+      continue;
+    }
+    if (state.fires.some((f) => f.x === it.x && f.y === it.y) && !def?.fireproof) {
+      state.droppedItems.splice(i, 1);
+    }
+  }
+
+  state.turn += 1;
+
+  // Portal timing.
+  if (!state.portal && state.turn >= state.portalAppearTurn) {
+    const sc = state.customScenario ?? getScenario(state.scenarioId);
+    const p = sc.portals[rollDice(state, sc.portals.length)];
+    state.portal = { x: p.x, y: p.y, active: true, turnsLeft: state.portalDuration };
+    log(state, `Портал открылся в точке (${p.x}, ${p.y}) и продержится ${state.portalDuration} раундов!`, 'system');
+  } else if (state.portal && state.portal.active) {
+    state.portal.turnsLeft -= 1;
+    if (state.portal.turnsLeft <= 0) {
+      state.portal.active = false;
+      log(state, 'Портал закрылся. Оставшиеся волшебники не успели уйти.', 'system');
+      state.phase = 'gameOver';
+      state.winner = computeWinner(state);
+    }
+  }
+}
+
+function fireT(level: number): number {
+  return [160, 127, 106, 90, 79, 70, 63, 57][Math.min(7, Math.max(0, level - 1))];
+}
+
+function blobT(level: number): number {
+  return [114, 100, 88, 80, 73, 66, 61, 57][Math.min(7, Math.max(0, level - 1))];
+}
+
+function neighborCells(state: GameState, x: number, y: number): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      out.push({ x: wrap(x + dx, state.width), y: wrap(y + dy, state.height) });
+    }
+  }
+  return out;
+}
+
+/** Fire spreads to flammable neighbours, then may burn out (original $7DBD). */
+export function spreadFires(state: GameState): void {
+  const rng = getRng(state);
+  const next: typeof state.fires = [];
+  for (const f of state.fires) {
+    const Lv = f.level;
+    for (const n of neighborCells(state, f.x, f.y)) {
+      const def = TERRAIN[cellOf(state, n.x, n.y)];
+      if (def.id === 'fire' || def.id === 'wall' || def.id === 'vine') continue;
+      if (def.fire > 0 && rng.int(70 - 3 * Lv) + 1 <= def.fire) {
+        if (!state.fires.some((o) => o.x === n.x && o.y === n.y) && !next.some((o) => o.x === n.x && o.y === n.y)) {
+          next.push({ x: n.x, y: n.y, owner: f.owner, level: f.level });
+        }
+      }
+    }
+    // Survival check.
+    let S = 0;
+    for (const n of neighborCells(state, f.x, f.y)) S += TERRAIN[cellOf(state, n.x, n.y)].fire;
+    if (rng.int(fireT(Lv)) < Math.floor(S / 4) + 40 && !next.some((o) => o.x === f.x && o.y === f.y)) {
+      next.push(f);
+    }
+  }
+  applyFields(state, state.fires, next, 'fire');
+}
+
+/** Replace old fields with new ones, restoring/overwriting terrain tiles. */
+function applyFields(state: GameState, oldFields: FireField[], next: FireField[], kind: 'fire' | 'blob'): void {
+  const seen = new Set<string>();
+  const unique = next.filter((f) => {
+    const k = `${f.x},${f.y}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  for (const f of unique) {
+    const idx = f.y * state.width + f.x;
+    if (!f.base) {
+      const cur = state.terrain[idx];
+      f.base = cur === 'fire' || cur === 'blob' ? 'grass' : cur;
+    }
+    state.terrain[idx] = kind;
+  }
+  for (const f of oldFields) {
+    if (!seen.has(`${f.x},${f.y}`)) {
+      const idx = f.y * state.width + f.x;
+      if (state.terrain[idx] === kind) {
+        state.terrain[idx] = f.base ?? 'grass';
+      }
+    }
+  }
+  if (kind === 'fire') state.fires = unique;
+  else state.blobs = unique;
+}
+
+export function spreadBlobs(state: GameState): void {
+  const rng = getRng(state);
+  const next: typeof state.blobs = [];
+  for (const b of state.blobs) {
+    const Lv = Math.max(0, b.level - 1);
+    for (const n of neighborCells(state, b.x, b.y)) {
+      const def = TERRAIN[cellOf(state, n.x, n.y)];
+      if (def.id === 'blob' || def.id === 'wall') continue;
+      if (def.blob > 0 && rng.int(70 - 3 * Lv) + 1 <= def.blob) {
+        if (!state.blobs.some((o) => o.x === n.x && o.y === n.y) && !next.some((o) => o.x === n.x && o.y === n.y)) {
+          next.push({ x: n.x, y: n.y, owner: b.owner, level: b.level });
+        }
+      }
+    }
+    let S = 0;
+    for (const n of neighborCells(state, b.x, b.y)) S += TERRAIN[cellOf(state, n.x, n.y)].blob;
+    if (rng.int(blobT(b.level - 1)) < Math.floor(S / 4) + 40 && !next.some((o) => o.x === b.x && o.y === b.y)) {
+      next.push(b);
+    }
+  }
+  applyFields(state, state.blobs, next, 'blob');
+}
+
+export function computeWinner(state: GameState): number | null {
+  let best: Player | null = null;
+  for (const p of state.players) {
+    if (!best || p.score > best.score) best = p;
+  }
+  return best ? best.id : null;
+}
+
+export function checkVictory(state: GameState): void {
+  if (state.phase !== 'playing') return;
+  const alive = state.players.filter(
+    (p) => p.wizardId !== null && state.units.some((u) => u.id === p.wizardId && u.alive),
+  );
+  if (alive.length === 0) {
+    state.phase = 'gameOver';
+    state.winner = computeWinner(state);
+    log(state, 'Сценарий завершён. Победитель определён по очкам.', 'system');
+  }
+}
+
+function handleDeath(state: GameState, victim: Unit, _killer: Unit | null): void {
+  if (victim.kind === 'wizard') {
+    const p = playerOf(state, victim.owner);
+    if (p) p.wizardId = null;
+    log(state, `${victim.name} погибает!`, 'combat');
+  } else {
+    log(state, `${victim.name} уничтожен.`, 'combat');
+  }
+}
+
+function awardKill(state: GameState, victim: Unit, killer: Unit): void {
+  if (killer.owner === 0 || killer.owner === victim.owner) return;
+  const p = playerOf(state, killer.owner);
+  if (!p) return;
+  const amount = killer.kind === 'wizard' ? victim.vp * 2 : victim.vp;
+  p.score = Math.min(255, p.score + amount);
+}
+
+// ---------------------------------------------------------------------------
+// Movement
+// ---------------------------------------------------------------------------
+
+export interface Reachable {
+  x: number;
+  y: number;
+  cost: number;
+  stamina: number;
+  /** Key of the previous cell on the cheapest path (null for the start cell). */
+  prev?: number | null;
+}
+
+/** Diagonal multiplier: cost + floor(cost/2). */
+export function diagCost(cost: number): number {
+  return cost + Math.floor(cost / 2);
+}
+
+/** Movement cost for a unit entering a tile from a neighbour. */
+export function enterCost(unit: Unit, tileId: string, diagonal: boolean): number | null {
+  const def = TERRAIN[tileId as keyof typeof TERRAIN];
+  if (!def) return null;
+  if (def.moveCost === 255) return null;
+  if (unit.flying) {
+    if (def.noFly) return null;
+    return diagonal ? 6 : 4;
+  }
+  let cost = def.moveCost;
+  const native =
+    (hasFlag(unit.flags, 'wood') && def.wood) ||
+    (hasFlag(unit.flags, 'water') && def.water) ||
+    (hasFlag(unit.flags, 'rock') && def.rock);
+  if (native) cost = 4;
+  return diagonal ? diagCost(cost) : cost;
+}
+
+export function reachableTiles(state: GameState, unit: Unit): Map<number, Reachable> {
+  const result = new Map<number, Reachable>();
+  if (!unit.alive) return result;
+  const startKey = unit.y * state.width + unit.x;
+  result.set(startKey, { x: unit.x, y: unit.y, cost: 0, stamina: 0, prev: null });
+  if (unit.engaged) return result;
+
+  const best = new Map<number, Reachable>();
+  best.set(startKey, { x: unit.x, y: unit.y, cost: 0, stamina: 0, prev: null });
+  const queue: Reachable[] = [{ x: unit.x, y: unit.y, cost: 0, stamina: 0, prev: null }];
+  while (queue.length) {
+    queue.sort((a, b) => a.cost - b.cost);
+    const cur = queue.shift()!;
+    const curKey = cur.y * state.width + cur.x;
+    const curBest = best.get(curKey);
+    if (!curBest || cur.cost > curBest.cost) continue;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const nx = wrap(cur.x + dx, state.width);
+        const ny = wrap(cur.y + dy, state.height);
+        const nKey = ny * state.width + nx;
+        const occupant = unitAt(state, nx, ny);
+        if (
+          occupant &&
+          occupant.id !== unit.id &&
+          occupant.id !== unit.riding &&
+          occupant.id !== unit.riderId
+        ) {
+          continue;
+        }
+        const diagonal = dx !== 0 && dy !== 0;
+        const c = enterCost(unit, cellOf(state, nx, ny), diagonal);
+        if (c === null) continue;
+        const stam = Math.ceil(c / 2);
+        const total = cur.cost + c;
+        const totalStam = cur.stamina + stam;
+        if (total > unit.ap || totalStam > unit.stamina) continue;
+        const prev = best.get(nKey);
+        if (!prev || total < prev.cost) {
+          const node: Reachable = { x: nx, y: ny, cost: total, stamina: totalStam, prev: curKey };
+          best.set(nKey, node);
+          queue.push(node);
+        }
+      }
+    }
+  }
+  best.delete(startKey);
+  for (const [k, v] of best) result.set(k, v);
+  return result;
+}
+
+function onPortal(state: GameState, x: number, y: number): boolean {
+  return !!state.portal && state.portal.active && state.portal.x === x && state.portal.y === y;
+}
+
+function tryExitPortal(state: GameState, unit: Unit): void {
+  if (unit.kind !== 'wizard') return;
+  const p = playerOf(state, unit.owner);
+  if (!p || p.exited) return;
+  p.exited = true;
+  let treasure = 0;
+  for (const it of unit.items) {
+    const def = ITEMS[it.defId];
+    if (def?.treasure) treasure += def.treasure;
+  }
+  p.score = Math.min(255, p.score + treasure + 10);
+  unit.alive = false;
+  log(state, `${unit.name} ушёл через портал! +${treasure + 10} очков.`, 'system');
+}
+
+/**
+ * Engagement rule: a creature that can see an enemy on the same elevation at
+ * D < 4 becomes engaged and cannot move until the start of its next turn.
+ */
+export function refreshEngagement(state: GameState, unit: Unit): void {
+  if (!unit.alive) return;
+  if (unit.invisible) {
+    unit.engaged = false;
+    return;
+  }
+  let engaged = false;
+  for (const e of state.units) {
+    if (!e.alive || e.owner === unit.owner || e.invisible) continue;
+    if (e.flying !== unit.flying) continue;
+    if (distance(state.width, state.height, unit.x, unit.y, e.x, e.y) < 4) {
+      engaged = true;
+      e.engaged = true;
+    }
+  }
+  unit.engaged = engaged;
+}
+
+export function moveUnit(state: GameState, unitId: number, tx: number, ty: number): ActionResult {
+  if (state.phase !== 'playing') return fail('Игра окончена.');
+  const unit = findUnit(state, unitId);
+  if (!unit || !unit.alive) return fail('Юнит не найден.');
+  if (unit.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  tx = wrap(tx, state.width);
+  ty = wrap(ty, state.height);
+  if (unit.x === tx && unit.y === ty) return ok();
+  const reach = reachableTiles(state, unit);
+  const dest = reach.get(ty * state.width + tx);
+  if (!dest) return fail('Туда не добраться.');
+  const occupant = unitAt(state, tx, ty);
+  if (occupant && occupant.id !== unit.id) return fail('Клетка занята.');
+  const fromX = unit.x;
+  const fromY = unit.y;
+  // Reconstruct the cell-by-cell path for the view layer (dest -> start).
+  const path: { x: number; y: number }[] = [];
+  const startKey = fromY * state.width + fromX;
+  let cursor: number | null | undefined = ty * state.width + tx;
+  let guard = 0;
+  while (cursor !== null && cursor !== undefined && cursor !== startKey && guard < 200) {
+    const node = reach.get(cursor);
+    if (!node) break;
+    path.push({ x: node.x, y: node.y });
+    cursor = node.prev;
+    guard++;
+  }
+  path.reverse();
+  if (path.length === 0) path.push({ x: tx, y: ty });
+  unit.ap -= dest.cost;
+  unit.stamina -= dest.stamina;
+  unit.x = tx;
+  unit.y = ty;
+  unit.spent += 1;
+  emit(state, { type: 'move', unitId: unit.id, fromX, fromY, toX: tx, toY: ty, path });
+  // A rider and mount move together.
+  const partnerId = unit.riding ?? unit.riderId ?? null;
+  if (partnerId !== null && partnerId !== undefined) {
+    const partner = findUnit(state, partnerId);
+    if (partner && partner.alive) {
+      partner.x = tx;
+      partner.y = ty;
+      emit(state, { type: 'move', unitId: partner.id, fromX, fromY, toX: tx, toY: ty, path });
+      refreshEngagement(state, partner);
+    }
+  }
+  refreshEngagement(state, unit);
+  if (onPortal(state, tx, ty)) {
+    tryExitPortal(state, unit);
+    checkVictory(state);
+  }
+  return ok();
+}
+
+// ---------------------------------------------------------------------------
+// Melee and terrain
+// ---------------------------------------------------------------------------
+
+export function melee(state: GameState, attackerId: number, targetId: number): ActionResult {
+  if (state.phase !== 'playing') return fail('Игра окончена.');
+  const attacker = findUnit(state, attackerId);
+  const target = findUnit(state, targetId);
+  if (!attacker || !target || !attacker.alive || !target.alive) return fail('Цель недоступна.');
+  if (attacker.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  if (attacker.owner === target.owner) return fail('Нельзя атаковать союзника.');
+  const D = distance(state.width, state.height, attacker.x, attacker.y, target.x, target.y);
+  if (D >= 4) return fail('Цель не в соседней клетке.');
+  if (attacker.ap < 8) return fail('Не хватает AP.');
+  if (attacker.stamina < 8) return fail('Не хватает выносливости.');
+  const r = meleeAttack(state, attacker, target);
+  if (r.blocked) return fail('Обычное оружие не ранит нежить.');
+  emit(state, {
+    type: 'melee',
+    attackerId: attacker.id,
+    targetId: target.id,
+    hit: r.hit,
+    damage: r.damage,
+    killed: r.killed,
+  });
+  if (attacker.alive) refreshEngagement(state, attacker);
+  if (target.alive) refreshEngagement(state, target);
+  if (r.hit) log(state, `${attacker.name} бьёт ${target.name}: ${r.damage} урона.`, 'combat');
+  else log(state, `${attacker.name} промахнулся по ${target.name}.`, 'combat');
+  if (r.killed) {
+    handleDeath(state, target, attacker);
+    awardKill(state, target, attacker);
+  }
+  if (r.counter) {
+    emit(state, {
+      type: 'melee',
+      attackerId: target.id,
+      targetId: attacker.id,
+      hit: r.counter.hit,
+      damage: r.counter.damage,
+      killed: r.counter.killed,
+    });
+    if (r.counter.hit) log(state, `${target.name} отвечает: ${r.counter.damage} урона.`, 'combat');
+    if (r.counter.killed) {
+      handleDeath(state, attacker, target);
+      awardKill(state, attacker, target);
+    }
+  }
+  checkVictory(state);
+  return ok();
+}
+
+export function attackTerrain(state: GameState, unitId: number, x: number, y: number): ActionResult {
+  const unit = findUnit(state, unitId);
+  if (!unit || !unit.alive) return fail('Юнит не найден.');
+  if (unit.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  if (distance(state.width, state.height, unit.x, unit.y, x, y) >= 4) return fail('Слишком далеко.');
+  const def = TERRAIN[cellOf(state, x, y)];
+  if (def.moveCost !== 255) return fail('Это не препятствие.');
+  if (unit.ap < 6 || unit.stamina < 6) return fail('Не хватает AP или выносливости.');
+  if (1.5 * effectiveCombat(unit) < def.toughness) return fail('Недостаточно сил, чтобы разрушить.');
+  const destroyed = smashTerrain(state, unit, x, y);
+  log(
+    state,
+    destroyed ? `${unit.name} разрушает ${def.name}.` : `${unit.name} пытается разрушить ${def.name} — безуспешно.`,
+    'combat',
+  );
+  return ok();
+}
+
+// ---------------------------------------------------------------------------
+// Items and potions
+// ---------------------------------------------------------------------------
+
+function totalWeight(unit: Unit): number {
+  return unit.items.reduce((s, it) => s + (ITEMS[it.defId]?.weight ?? 0), 0);
+}
+
+export function pickUp(state: GameState, unitId: number): ActionResult {
+  const unit = findUnit(state, unitId);
+  if (!unit || !unit.alive) return fail('Юнит не найден.');
+  if (unit.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  if (unit.ap < 8) return fail('Не хватает AP.');
+  const idx = state.droppedItems.findIndex((it) => it.x === unit.x && it.y === unit.y);
+  if (idx < 0) return fail('Здесь нечего подбирать.');
+  const item = state.droppedItems[idx];
+  const def = ITEMS[item.defId];
+  if (!def) return fail('Неизвестный предмет.');
+  if (totalWeight(unit) + def.weight > unit.carry) return fail('Слишком тяжело.');
+  if (unit.items.length >= 4) return fail('Руки заняты.');
+  state.droppedItems.splice(idx, 1);
+  unit.items.push(item);
+  unit.ap -= 8;
+  if (unit.itemInUse < 0 && def.usable) unit.itemInUse = unit.items.length - 1;
+  log(state, `${unit.name} подбирает: ${def.name}.`, 'info');
+  return ok();
+}
+
+export function dropItem(state: GameState, unitId: number, itemIndex: number): ActionResult {
+  const unit = findUnit(state, unitId);
+  if (!unit || !unit.alive) return fail('Юнит не найден.');
+  if (unit.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  const item = unit.items[itemIndex];
+  if (!item) return fail('Такого предмета нет.');
+  state.droppedItems.push({ ...item, x: unit.x, y: unit.y });
+  unit.items.splice(itemIndex, 1);
+  if (unit.itemInUse === itemIndex) unit.itemInUse = -1;
+  else if (unit.itemInUse > itemIndex) unit.itemInUse -= 1;
+  log(state, `${unit.name} кладёт ${ITEMS[item.defId]?.name ?? 'предмет'}.`, 'info');
+  return ok();
+}
+
+export function useItem(state: GameState, unitId: number, itemIndex: number): ActionResult {
+  const unit = findUnit(state, unitId);
+  if (!unit || !unit.alive) return fail('Юнит не найден.');
+  if (unit.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  const item = unit.items[itemIndex];
+  if (!item) return fail('Такого предмета нет.');
+  const def = ITEMS[item.defId];
+  if (!def) return fail('Неизвестный предмет.');
+  const potionType = item.potionType ?? def.potion;
+  if (potionType) {
+    if (unit.ap < 4) return fail('Не хватает AP.');
+    unit.ap -= 4;
+    applyPotion(state, unit, potionType, item.strength ?? 1);
+    unit.items.splice(itemIndex, 1);
+    if (unit.itemInUse === itemIndex) unit.itemInUse = -1;
+    else if (unit.itemInUse > itemIndex) unit.itemInUse -= 1;
+    return ok();
+  }
+  if (def.edible) {
+    if (unit.ap < 4) return fail('Не хватает AP.');
+    unit.ap -= 4;
+    unit.con = Math.min(unit.maxCon, unit.con + 10);
+    unit.stamina = Math.min(unit.maxStamina, unit.stamina + 40);
+    unit.items.splice(itemIndex, 1);
+    if (unit.itemInUse === itemIndex) unit.itemInUse = -1;
+    else if (unit.itemInUse > itemIndex) unit.itemInUse -= 1;
+    log(state, `${unit.name} съедает ${def.name}.`, 'info');
+    return ok();
+  }
+  // Open a chest with a key: the chest and key are consumed, loot is added.
+  if (def.id === 'chest') {
+    const keyIndex = unit.items.findIndex((x) => x.defId === 'key');
+    if (keyIndex < 0) return fail('Нужен ключ, чтобы открыть сундук.');
+    if (unit.ap < 4) return fail('Не хватает AP.');
+    if (unit.items.length > 2) return fail('Освободите руки для добычи.');
+    unit.ap -= 4;
+    // Remove chest and key first, then add the loot.
+    unit.items.splice(itemIndex, 1);
+    const keyAfter = unit.items.findIndex((x) => x.defId === 'key');
+    if (keyAfter >= 0) unit.items.splice(keyAfter, 1);
+    unit.items.push({ defId: 'gold' }, { defId: 'gems' });
+    if (unit.itemInUse > itemIndex) unit.itemInUse -= 1;
+    log(state, `${unit.name} открывает сундук: золото и самоцветы.`, 'info');
+    return ok();
+  }
+  // Toggle weapon in use.
+  if (def.usable) {
+    if (unit.itemInUse === itemIndex) {
+      unit.itemInUse = -1;
+    } else {
+      if (unit.ap < 4) return fail('Не хватает AP.');
+      unit.ap -= 4;
+      unit.itemInUse = itemIndex;
+    }
+    log(state, `${unit.name} берёт: ${def.name}.`, 'info');
+    return ok();
+  }
+  return fail('Предмет нельзя использовать.');
+}
+
+export function applyPotion(state: GameState, unit: Unit, type: number, strength: number): void {
+  if (type === 7) {
+    unit.con = unit.maxCon;
+    unit.stamina = unit.maxStamina;
+    unit.wounds = 0;
+    unit.potionType = 0;
+    unit.potionTurns = 0;
+    log(state, `${unit.name} выпивает лечебное зелье.`, 'info');
+    return;
+  }
+  const duration = Math.floor((3 * (strength - 1) + 10) / Math.max(1, unit.potionFactor));
+  unit.potionType = type;
+  unit.potionTurns = Math.max(1, duration);
+  if (type === 3) unit.invisible = true;
+  if (type === 5) unit.flying = true;
+  log(state, `${unit.name} выпивает зелье (тип ${type}, ${unit.potionTurns} ходов).`, 'info');
+}
+
+// ---------------------------------------------------------------------------
+// Mounts
+// ---------------------------------------------------------------------------
+
+/** Mount a friendly mount creature standing next to the rider (4 AP). */
+export function mountUnit(state: GameState, riderId: number, mountId: number): ActionResult {
+  if (state.phase !== 'playing') return fail('Игра окончена.');
+  const rider = findUnit(state, riderId);
+  const mount = findUnit(state, mountId);
+  if (!rider || !rider.alive || !mount || !mount.alive) return fail('Юнит не найден.');
+  if (rider.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  if (rider.owner !== mount.owner) return fail('Это чужое существо.');
+  if (!hasFlag(rider.flags, 'ride')) return fail('Это существо не умеет ездить верхом.');
+  if (!hasFlag(mount.flags, 'mount')) return fail('На этом существе нельзя ехать.');
+  if (rider.riding != null || mount.riderId != null) return fail('Кто-то уже в седле.');
+  if (rider.flying) return fail('Сначала приземлитесь.');
+  if (rider.engaged) return fail('Связан боем.');
+  if (rider.ap < 4) return fail('Не хватает AP.');
+  const D = distance(state.width, state.height, rider.x, rider.y, mount.x, mount.y);
+  if (D >= 4) return fail('Ездовое существо должно быть рядом.');
+  const fromX = rider.x;
+  const fromY = rider.y;
+  rider.ap -= 4;
+  rider.x = mount.x;
+  rider.y = mount.y;
+  rider.riding = mount.id;
+  mount.riderId = rider.id;
+  emit(state, {
+    type: 'move',
+    unitId: rider.id,
+    fromX,
+    fromY,
+    toX: mount.x,
+    toY: mount.y,
+    path: [{ x: mount.x, y: mount.y }],
+  });
+  refreshEngagement(state, rider);
+  refreshEngagement(state, mount);
+  log(state, `${rider.name} садится на ${mount.name}.`, 'info');
+  return ok();
+}
+
+/** Dismount to an adjacent free cell (4 AP). */
+export function dismountUnit(state: GameState, riderId: number): ActionResult {
+  if (state.phase !== 'playing') return fail('Игра окончена.');
+  const rider = findUnit(state, riderId);
+  if (!rider || !rider.alive) return fail('Юнит не найден.');
+  if (rider.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  if (rider.riding == null) return fail('Юнит никуда не седлал.');
+  if (rider.ap < 4) return fail('Не хватает AP.');
+  const mount = findUnit(state, rider.riding);
+  let dest: { x: number; y: number } | null = null;
+  for (let dy = -1; dy <= 1 && !dest; dy++) {
+    for (let dx = -1; dx <= 1 && !dest; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const nx = wrap(rider.x + dx, state.width);
+      const ny = wrap(rider.y + dy, state.height);
+      if (unitAt(state, nx, ny)) continue;
+      const def = TERRAIN[cellOf(state, nx, ny)];
+      if (def.moveCost === 255) continue;
+      dest = { x: nx, y: ny };
+    }
+  }
+  if (!dest) return fail('Некуда спешиться.');
+  const fromX = rider.x;
+  const fromY = rider.y;
+  rider.ap -= 4;
+  rider.x = dest.x;
+  rider.y = dest.y;
+  if (mount) mount.riderId = null;
+  rider.riding = null;
+  emit(state, {
+    type: 'move',
+    unitId: rider.id,
+    fromX,
+    fromY,
+    toX: dest.x,
+    toY: dest.y,
+    path: [{ x: dest.x, y: dest.y }],
+  });
+  refreshEngagement(state, rider);
+  log(state, `${rider.name} спешивается.`, 'info');
+  return ok();
+}
+
+// ---------------------------------------------------------------------------
+// Flight
+// ---------------------------------------------------------------------------
+
+export function fly(state: GameState, unitId: number): ActionResult {
+  const unit = findUnit(state, unitId);
+  if (!unit || !unit.alive) return fail('Юнит не найден.');
+  if (unit.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  if (unit.flying) return fail('Уже летит.');
+  if (unit.apFly === 0 && unit.potionType !== 5) return fail('Не умеет летать.');
+  if (unit.ap < 6) return fail('Не хватает AP.');
+  if (unit.engaged) return fail('Связан боем.');
+  const def = TERRAIN[cellOf(state, unit.x, unit.y)];
+  if (def.noTakeoff || def.id === 'vine' || def.id === 'blob' || def.id === 'fire') return fail('Здесь не взлететь.');
+  const other = state.units.find((u) => u.alive && u.id !== unit.id && u.x === unit.x && u.y === unit.y);
+  if (other) return fail('Клетка занята другим существом.');
+  unit.flying = true;
+  unit.ap -= 6;
+  log(state, `${unit.name} взлетает.`, 'info');
+  return ok();
+}
+
+export function land(state: GameState, unitId: number): ActionResult {
+  const unit = findUnit(state, unitId);
+  if (!unit || !unit.alive) return fail('Юнит не найден.');
+  if (unit.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  if (!unit.flying) return fail('Не летит.');
+  if (unit.engaged) return fail('Связан боем.');
+  const def = TERRAIN[cellOf(state, unit.x, unit.y)];
+  if (def.noLand) return fail('Здесь нельзя приземлиться.');
+  const other = state.units.find((u) => u.alive && u.id !== unit.id && u.x === unit.x && u.y === unit.y);
+  if (other) return fail('Клетка занята другим существом.');
+  unit.flying = false;
+  log(state, `${unit.name} приземляется.`, 'info');
+  return ok();
+}
+
+// ---------------------------------------------------------------------------
+// Spells
+// ---------------------------------------------------------------------------
+
+function freeNeighbors(state: GameState, x: number, y: number): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const nx = wrap(x + dx, state.width);
+      const ny = wrap(y + dy, state.height);
+      if (unitAt(state, nx, ny)) continue;
+      const def = TERRAIN[cellOf(state, nx, ny)];
+      if (def.moveCost === 255) continue;
+      out.push({ x: nx, y: ny });
+    }
+  }
+  return out;
+}
+
+function summonCreatures(state: GameState, caster: Unit, creatureId: string, count: number): number {
+  const def = CREATURES[creatureId];
+  if (!def) return 0;
+  let spawned = 0;
+  for (let i = 0; i < count; i++) {
+    const free = freeNeighbors(state, caster.x, caster.y);
+    if (free.length === 0) break;
+    const pick = free[rollDice(state, free.length)];
+    const created = makeCreature(state, def, caster.owner, pick.x, pick.y);
+    emit(state, { type: 'summon', unitId: created.id, byUnitId: caster.id });
+    spawned++;
+  }
+  return spawned;
+}
+
+function spellLos(state: GameState, caster: Unit, tx: number, ty: number): boolean {
+  return spellLineOfSight(state, caster, tx, ty);
+}
+
+export function castSpell(
+  state: GameState,
+  unitId: number,
+  spellId: string,
+  tx?: number,
+  ty?: number,
+): ActionResult {
+  if (state.phase !== 'playing') return fail('Игра окончена.');
+  const caster = findUnit(state, unitId);
+  if (!caster || !caster.alive) return fail('Юнит не найден.');
+  if (caster.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  if (caster.kind !== 'wizard') return fail('Заклинания доступны только волшебникам.');
+  const spell = SPELLS[spellId];
+  if (!spell) return fail('Неизвестное заклинание.');
+  const idx = SPELL_IDS.indexOf(spellId);
+  const level = caster.spellLevels?.[idx] ?? 0;
+  if (level < 1) return fail('Заклинание исчерпано.');
+  if (caster.ap < 8) return fail('Не хватает AP.');
+  const manaCost = spell.manaBase * (level + 1);
+  if ((caster.mana ?? 0) < manaCost) return fail('Не хватает маны.');
+
+  const hasTarget = tx !== undefined && ty !== undefined;
+  const range = spellRange(spell, level);
+  const needsTarget =
+    spell.category === 'area' ||
+    (spell.category === 'other' && spellId !== 'magic_shield');
+  if (needsTarget && !hasTarget) return fail('Нужна цель.');
+  let D = 0;
+  if (hasTarget) {
+    tx = wrap(tx!, state.width);
+    ty = wrap(ty!, state.height);
+    D = distance(state.width, state.height, caster.x, caster.y, tx, ty);
+    if (D > range) return fail('Цель вне радиуса.');
+  }
+
+  const targetUnit = hasTarget ? unitAt(state, tx!, ty!) : undefined;
+
+  // Validation before paying.
+  switch (spell.category) {
+    case 'potion': {
+      if (cellOf(state, caster.x, caster.y) !== 'cauldron') {
+        return fail('Зелья варятся только в котле — встаньте на клетку с котлом.');
+      }
+      break;
+    }
+    case 'dragon': {
+      if (cellOf(state, caster.x, caster.y) !== 'cauldron') return fail('Нужно стоять на котле.');
+      break;
+    }
+    case 'other': {
+      if (['magic_bolt', 'magic_lightning', 'curse', 'subversion', 'magic_attack'].includes(spellId)) {
+        if (!targetUnit) return fail('Нужна цель-существо.');
+        if (!spellLos(state, caster, tx!, ty!)) return fail('Цель не видна.');
+      }
+      if (spellId === 'magic_lightning') {
+        const tdef = TERRAIN[cellOf(state, tx!, ty!)];
+        if (tdef.massive) return fail('Слишком массивная цель для молнии.');
+      }
+      if (spellId === 'subversion') {
+        if (!targetUnit) return fail('Нужна цель.');
+        if (targetUnit.kind === 'wizard') return fail('Волшебника подчинить нельзя.');
+        if (targetUnit.owner === caster.owner) return fail('Это союзник.');
+      }
+      if (spellId === 'curse' && targetUnit && targetUnit.owner === caster.owner) {
+        return fail('Нельзя проклясть союзника.');
+      }
+      if (spellId === 'magic_attack' && !targetUnit) return fail('Целью должно быть существо.');
+      if (spellId === 'teleport') {
+        const free = !unitAt(state, tx!, ty!);
+        const def = TERRAIN[cellOf(state, tx!, ty!)];
+        if (!free || def.moveCost === 255) return fail('Там нельзя появиться.');
+      }
+      break;
+    }
+    case 'area': {
+      if (spellId === 'magic_fire' || spellId === 'gooey_blob') {
+        // target tile only
+      }
+      if (spellId === 'enchant') {
+        // handled below with unit at target
+        if (!targetUnit) return fail('Нужна цель-существо с оружием.');
+        if (targetUnit.itemInUse < 0) return fail('У цели нет оружия в руках.');
+      }
+      break;
+    }
+  }
+
+  // Pay.
+  caster.ap -= 8;
+  caster.mana = (caster.mana ?? 0) - manaCost;
+  caster.spellLevels![idx] = level - 1;
+  emit(state, { type: 'spell', unitId: caster.id, spellId, tx, ty });
+
+  // Apply.
+  switch (spellId) {
+    case 'gold_dragon':
+    case 'green_dragon':
+    case 'red_dragon': {
+      const map: Record<string, string> = {
+        gold_dragon: 'gold_dragon',
+        green_dragon: 'green_dragon',
+        red_dragon: 'red_dragon',
+      };
+      const n = summonCreatures(state, caster, map[spellId], level);
+      // The dragon cauldron is consumed: the tile becomes ordinary ground.
+      state.terrain[caster.y * state.width + caster.x] = 'floor';
+      log(state, `${caster.name} призывает драконов (${n}).`, 'spell');
+      break;
+    }
+    case 'pixie':
+    case 'dwarf':
+    case 'goblin':
+    case 'troll':
+    case 'giant':
+    case 'centaur':
+    case 'unicorn':
+    case 'pegasus':
+    case 'gryphon':
+    case 'elephant':
+    case 'gorilla':
+    case 'lion':
+    case 'bear':
+    case 'crocodile':
+    case 'giant_bat':
+    case 'harpy':
+    case 'giant_spider':
+    case 'zombie':
+    case 'ghost':
+    case 'vampire':
+    case 'spectre':
+    case 'demon': {
+      const n = summonCreatures(state, caster, spellId, level);
+      log(state, `${caster.name} призывает: ${CREATURES[spellId]?.name ?? spellId} ×${n}.`, 'spell');
+      break;
+    }
+    case 'strength_potion':
+    case 'protection_potion':
+    case 'invisibility_potion':
+    case 'speed_potion':
+    case 'flying_potion':
+    case 'super_potion':
+    case 'healing_potion': {
+      const potionType = spellId.endsWith('healing_potion')
+        ? 7
+        : idx - 24; // 25..31 -> 1..7
+      caster.items.push({ defId: 'potion', strength: level, potionType });
+      log(state, `${caster.name} варит зелье (тип ${potionType}, сила ${level}).`, 'spell');
+      break;
+    }
+    case 'magic_fire': {
+      const def = TERRAIN[cellOf(state, tx!, ty!)];
+      if (rollDice(state, 10 - level) < def.fire) {
+        state.fires.push({ x: tx!, y: ty!, owner: caster.owner, level, base: def.id });
+      }
+      log(state, `${caster.name} поджигает (${tx}, ${ty}).`, 'spell');
+      break;
+    }
+    case 'gooey_blob': {
+      const def = TERRAIN[cellOf(state, tx!, ty!)];
+      if (rollDice(state, 10 - level) < def.blob) {
+        state.blobs.push({ x: tx!, y: ty!, owner: caster.owner, level, base: def.id });
+      }
+      log(state, `${caster.name} разливает слизь (${tx}, ${ty}).`, 'spell');
+      break;
+    }
+    case 'tangle_vine':
+    case 'flood': {
+      const radius = level + 3;
+      let changed = 0;
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const nx = wrap(tx! + dx, state.width);
+          const ny = wrap(ty! + dy, state.height);
+          const dd = distance(state.width, state.height, tx!, ty!, nx, ny);
+          if (dd > radius) continue;
+          const def = TERRAIN[cellOf(state, nx, ny)];
+          if (def.moveCost === 255 || def.id === 'water' || def.id === 'vine') continue;
+          const suscept = spellId === 'tangle_vine' ? def.vine : def.flood;
+          if (suscept <= 0) continue;
+          if (rollDice(state, 18 - 2 * level + 2 * dd) < suscept) {
+            state.terrain[ny * state.width + nx] = spellId === 'tangle_vine' ? 'vine' : 'water';
+            changed++;
+          }
+        }
+      }
+      log(
+        state,
+        `${caster.name} ${spellId === 'tangle_vine' ? 'выпускает лозы' : 'устраивает наводнение'} (${changed} клеток).`,
+        'spell',
+      );
+      break;
+    }
+    case 'enchant': {
+      if (!targetUnit || targetUnit.itemInUse < 0) break;
+      const it = targetUnit.items[targetUnit.itemInUse];
+      const def = ITEMS[it.defId];
+      if (def) {
+        const magicId = `magic_${it.defId}`;
+        if (ITEMS[magicId]) it.defId = magicId;
+        it.enchant = level + 3;
+        log(state, `${caster.name} зачаровывает ${def.name} (${targetUnit.name}).`, 'spell');
+      }
+      break;
+    }
+    case 'subversion': {
+      if (!targetUnit) break;
+      const roll = rollDice(state, 8 * level + 55);
+      if (roll >= targetUnit.mr) {
+        log(state, `${caster.name} подчиняет ${targetUnit.name}!`, 'spell');
+        targetUnit.owner = caster.owner;
+      } else {
+        log(state, `${caster.name} не смог подчинить ${targetUnit.name}.`, 'spell');
+      }
+      break;
+    }
+    case 'curse': {
+      if (!targetUnit) break;
+      const roll = rollDice(state, 8 * level + 55);
+      if (roll + 10 >= targetUnit.mr) {
+        targetUnit.wounds = 7;
+        log(state, `${targetUnit.name} проклят (7 ран).`, 'spell');
+      } else {
+        log(state, `${targetUnit.name} сопротивляется проклятию.`, 'spell');
+      }
+      break;
+    }
+    case 'magic_attack': {
+      if (!targetUnit) break;
+      const n = 8 * level + 55;
+      const sameType = state.units.filter(
+        (u) =>
+          u.alive &&
+          u.defId === targetUnit.defId &&
+          distance(state.width, state.height, targetUnit.x, targetUnit.y, u.x, u.y) < 2 * level + 1,
+      );
+      for (const u of sameType) {
+        if (rollDice(state, n) >= u.mr) {
+          const r = applyDamage(state, u, 255);
+          if (r.killed) {
+            handleDeath(state, u, caster);
+            awardKill(state, u, caster);
+          }
+        }
+      }
+      log(state, `${caster.name} поражает существ типа ${targetUnit.name}.`, 'spell');
+      break;
+    }
+    case 'magic_bolt': {
+      if (!targetUnit) break;
+      const A = 4 * level + 25;
+      const r = attackWithValue(state, A, targetUnit);
+      log(state, `${caster.name} бьёт ${targetUnit.name} магической стрелой: ${r.damage}.`, 'spell');
+      if (r.killed) {
+        handleDeath(state, targetUnit, caster);
+        awardKill(state, targetUnit, caster);
+      }
+      break;
+    }
+    case 'magic_lightning': {
+      const A = 4 * level + 30;
+      const cx = tx!;
+      const cy = ty!;
+      const cells = [{ x: cx, y: cy }, ...neighborCells(state, cx, cy)];
+      for (const c of cells) {
+        const u = unitAt(state, c.x, c.y);
+        if (u && u.id !== caster.id) {
+          const r = attackWithValue(state, A, u);
+          if (r.damage > 0) log(state, `Молния бьёт ${u.name}: ${r.damage}.`, 'spell');
+          if (r.killed) {
+            handleDeath(state, u, caster);
+            awardKill(state, u, caster);
+          }
+        }
+        const def = TERRAIN[cellOf(state, c.x, c.y)];
+        if (def.moveCost === 255 && def.toughness < 255 && !def.massive) {
+          if (rollDice(state, 2 * A) >= def.toughness) {
+            state.terrain[c.y * state.width + c.x] = 'grass';
+          }
+        }
+      }
+      break;
+    }
+    case 'teleport': {
+      let destX = tx!;
+      let destY = ty!;
+      if (D >= 2 * level) {
+        const n = Math.floor((D - 2 * level) / 2) + 1;
+        destX = wrap(destX + rollDice(state, n) - Math.floor(n / 2), state.width);
+        destY = wrap(destY + rollDice(state, n) - Math.floor(n / 2), state.height);
+        const occupant = unitAt(state, destX, destY);
+        const def = TERRAIN[cellOf(state, destX, destY)];
+        if (occupant || def.moveCost === 255) {
+          log(state, `${caster.name} телепортируется неточно — точка занята.`, 'spell');
+          caster.ap = 0;
+          break;
+        }
+      }
+      const oldX = caster.x;
+      const oldY = caster.y;
+      caster.x = destX;
+      caster.y = destY;
+      caster.ap = 0;
+      emit(state, { type: 'teleport', unitId: caster.id, fromX: oldX, fromY: oldY, toX: destX, toY: destY });
+      refreshEngagement(state, caster);
+      log(state, `${caster.name} телепортируется в (${destX}, ${destY}).`, 'spell');
+      if (onPortal(state, destX, destY)) {
+        tryExitPortal(state, caster);
+        checkVictory(state);
+      }
+      break;
+    }
+    case 'magic_eye': {
+      state.magicEye = { player: caster.owner, x: tx!, y: ty!, range: 3 * level + 10 };
+      log(state, `${caster.name} наблюдает с (${tx}, ${ty}).`, 'spell');
+      break;
+    }
+    case 'magic_shield': {
+      caster.shieldTurns = level + 1;
+      caster.shieldBonus = Math.min(255, 4 * (level + 1) + 12);
+      log(state, `${caster.name} окружает себя щитом (+${caster.shieldBonus} защиты).`, 'spell');
+      break;
+    }
+    default:
+      break;
+  }
+  return ok();
+}
+
+// ---------------------------------------------------------------------------
+// Ranged attacks (dragon breath, bows)
+// ---------------------------------------------------------------------------
+
+export function rangedAttack(state: GameState, attackerId: number, targetId: number): ActionResult {
+  if (state.phase !== 'playing') return fail('Игра окончена.');
+  const attacker = findUnit(state, attackerId);
+  const target = findUnit(state, targetId);
+  if (!attacker || !target || !attacker.alive || !target.alive) return fail('Цель недоступна.');
+  if (attacker.owner !== state.currentPlayer) return fail('Не ваш ход.');
+  if (attacker.owner === target.owner) return fail('Нельзя атаковать союзника.');
+  const weapon = rangedAttackValue(attacker);
+  if (!weapon) return fail('Нет дальнобойного оружия.');
+  const D = distance(state.width, state.height, attacker.x, attacker.y, target.x, target.y);
+  if (D >= weapon.range) return fail('Цель вне дальности.');
+  if (attacker.ap < 8) return fail('Не хватает AP.');
+  if (isUndead(target) && !weapon.magic) return fail('Обычная стрела не ранит нежить.');
+  if (!spellLineOfSight(state, attacker, target.x, target.y)) return fail('Цель не видна.');
+  attacker.ap -= 8;
+  const r = attackWithValue(state, weapon.attack, target);
+  emit(state, {
+    type: 'ranged',
+    attackerId: attacker.id,
+    targetId: target.id,
+    hit: r.damage > 0,
+    damage: r.damage,
+    killed: r.killed,
+  });
+  log(
+    state,
+    r.damage > 0
+      ? `${attacker.name} стреляет в ${target.name}: ${r.damage} урона.`
+      : `${attacker.name} стреляет в ${target.name} — мимо.`,
+    'combat',
+  );
+  if (r.killed) {
+    handleDeath(state, target, attacker);
+    awardKill(state, target, attacker);
+  }
+  checkVictory(state);
+  return ok();
+}
+
+// ---------------------------------------------------------------------------
+// Artificial intelligence (simple, deterministic)
+// ---------------------------------------------------------------------------
+
+function nearestEnemy(state: GameState, unit: Unit): Unit | undefined {
+  let best: Unit | undefined;
+  let bestScore = Infinity;
+  for (const u of state.units) {
+    if (!u.alive || u.owner === unit.owner || u.owner === 0) continue;
+    const D = distance(state.width, state.height, unit.x, unit.y, u.x, u.y);
+    // Slightly prefer wizards (they win the scenario by leaving via the portal).
+    const score = D - (u.kind === 'wizard' ? 2 : 0);
+    if (score < bestScore) {
+      bestScore = score;
+      best = u;
+    }
+  }
+  return best;
+}
+
+function isHazardCell(state: GameState, x: number, y: number): boolean {
+  return (
+    state.fires.some((f) => f.x === x && f.y === y) ||
+    state.blobs.some((b) => b.x === x && b.y === y)
+  );
+}
+
+/** AI drinks potions: healing when hurt, combat potions before a fight. */
+function aiUseConsumables(state: GameState, unit: Unit): void {
+  const enemy = nearestEnemy(state, unit);
+  const enemyNear = !!enemy && distance(state.width, state.height, unit.x, unit.y, enemy.x, enemy.y) < 10;
+  if (unit.con <= Math.floor(unit.maxCon / 2) || unit.wounds >= 3) {
+    const heal = unit.items.findIndex((it) => (it.potionType ?? ITEMS[it.defId]?.potion) === 7);
+    if (heal >= 0 && unit.ap >= 4) useItem(state, unit.id, heal);
+  }
+  if (enemyNear && unit.potionTurns === 0) {
+    const want = [6, 1, 2, 4];
+    for (const type of want) {
+      const idx = unit.items.findIndex((it) => (it.potionType ?? ITEMS[it.defId]?.potion) === type);
+      if (idx >= 0 && unit.ap >= 4) {
+        useItem(state, unit.id, idx);
+        break;
+      }
+    }
+  }
+}
+
+/** AI ranged attacks: bows, magic bows and dragon breath. */
+function aiRanged(state: GameState, unit: Unit): boolean {
+  const weapon = rangedAttackValue(unit);
+  if (!weapon) return false;
+  let acted = false;
+  for (let shot = 0; shot < 2; shot++) {
+    if (!unit.alive || unit.ap < 8) break;
+    const target = nearestEnemy(state, unit);
+    if (!target) break;
+    const D = distance(state.width, state.height, unit.x, unit.y, target.x, target.y);
+    if (D >= weapon.range || D < 4) break;
+    if (isUndead(target) && !weapon.magic) break;
+    if (!spellLineOfSight(state, unit, target.x, target.y)) break;
+    const res = rangedAttack(state, unit.id, target.id);
+    if (!res.ok) break;
+    acted = true;
+  }
+  return acted;
+}
+
+function stepToward(state: GameState, unit: Unit, tx: number, ty: number): boolean {
+  const reach = reachableTiles(state, unit);
+  let bestKey: number | null = null;
+  let bestD = distance(state.width, state.height, unit.x, unit.y, tx, ty);
+  for (const [key, node] of reach) {
+    // Do not end a move on fire or slime.
+    if (isHazardCell(state, node.x, node.y)) continue;
+    const D = distance(state.width, state.height, node.x, node.y, tx, ty);
+    if (D < bestD) {
+      bestD = D;
+      bestKey = key;
+    }
+  }
+  if (bestKey === null) return false;
+  const dest = reach.get(bestKey)!;
+  const res = moveUnit(state, unit.id, dest.x, dest.y);
+  return res.ok;
+}
+
+/** Run the AI turn for the current player: wizards cast and attack, creatures advance. */
+export function aiTakeTurn(state: GameState): void {
+  if (state.phase !== 'playing') return;
+  const pid = state.currentPlayer;
+  const player = playerOf(state, pid);
+  if (!player || !player.isAI) return;
+  const units = state.units.filter((u) => u.alive && u.owner === pid);
+  for (const unit of units) {
+    if (!unit.alive) continue;
+    // Once the portal is open, the AI wizard heads for it and leaves.
+    if (unit.kind === 'wizard' && state.portal && state.portal.active) {
+      const portal = state.portal;
+      if (unit.x === portal.x && unit.y === portal.y) {
+        tryExitPortal(state, unit);
+        checkVictory(state);
+        continue;
+      }
+      for (let step = 0; step < 12; step++) {
+        if (!unit.alive || unit.engaged) break;
+        if (!stepToward(state, unit, portal.x, portal.y)) break;
+        if (unit.x === portal.x && unit.y === portal.y) {
+          tryExitPortal(state, unit);
+          checkVictory(state);
+          break;
+        }
+      }
+      continue;
+    }
+    const enemy = nearestEnemy(state, unit);
+    if (!enemy) continue;
+
+    // Drink potions before acting (healing or combat buffs).
+    aiUseConsumables(state, unit);
+    if (!unit.alive) continue;
+
+    // Ranged weapons first (bow, magic bow, dragon breath).
+    aiRanged(state, unit);
+    if (!unit.alive) continue;
+
+    // Wizard: blast visible enemies, otherwise summon some help.
+    if (unit.kind === 'wizard' && unit.spellLevels) {
+      for (let safety = 0; safety < 4; safety++) {
+        if (!unit.alive || unit.ap < 8) break;
+        const target = nearestEnemy(state, unit);
+        if (!target) break;
+        const D = distance(state.width, state.height, unit.x, unit.y, target.x, target.y);
+        let casted = false;
+        const targetTile = cellOf(state, target.x, target.y);
+        const tdef = TERRAIN[targetTile];
+        const spellOrder = ['magic_lightning', 'magic_bolt', 'curse'];
+        if (tdef.fire > 0) spellOrder.push('magic_fire');
+        if (tdef.blob > 0) spellOrder.push('gooey_blob');
+        for (const spellId of spellOrder) {
+          const idx = SPELL_IDS.indexOf(spellId);
+          const level = unit.spellLevels[idx] ?? 0;
+          if (level < 1) continue;
+          const spell = SPELLS[spellId];
+          const range = spellRange(spell, level);
+          const cost = spell.manaBase * (level + 1);
+          if (D <= range && (unit.mana ?? 0) >= cost && spellLos(state, unit, target.x, target.y)) {
+            if (spellId === 'curse' && level < 2) continue;
+            const res = castSpell(state, unit.id, spellId, target.x, target.y);
+            if (res.ok) {
+              casted = true;
+              break;
+            }
+          }
+        }
+        if (!casted) break;
+      }
+      // Summon while far from enemies, keeping a mana reserve.
+      const summonOrder = ['demon', 'spectre', 'troll', 'goblin', 'goblin', 'goblins'];
+      for (const spellId of summonOrder) {
+        if (!unit.alive || unit.ap < 8) break;
+        const idx = SPELL_IDS.indexOf(spellId);
+        const level = unit.spellLevels[idx] ?? 0;
+        if (level < 1) continue;
+        const spell = SPELLS[spellId];
+        if (!spell || spell.category !== 'summon') continue;
+        const cost = spell.manaBase * (level + 1);
+        if ((unit.mana ?? 0) - cost < 40) continue;
+        const res = castSpell(state, unit.id, spellId);
+        if (res.ok) break;
+      }
+    }
+
+    // Melee if adjacent.
+    let target = nearestEnemy(state, unit);
+    if (target && distance(state.width, state.height, unit.x, unit.y, target.x, target.y) < 4) {
+      if (unit.ap >= 8 && unit.stamina >= 8) {
+        const res = melee(state, unit.id, target.id);
+        if (res.ok) continue;
+      }
+    }
+
+    // Move toward the enemy (or the portal when it is open).
+    for (let step = 0; step < 8; step++) {
+      target = nearestEnemy(state, unit);
+      if (!target) break;
+      if (distance(state.width, state.height, unit.x, unit.y, target.x, target.y) < 4) break;
+      const moved = stepToward(state, unit, target.x, target.y);
+      if (!moved) break;
+    }
+  }
+  // End the AI turn automatically.
+  if (state.phase === 'playing') endTurn(state);
+}
+
+/** Visible terrain for the current player (fog of war helper). */
+export function terrainCharAt(state: GameState, x: number, y: number): string {
+  return TERRAIN_TO_CHAR[cellOf(state, x, y)];
+}

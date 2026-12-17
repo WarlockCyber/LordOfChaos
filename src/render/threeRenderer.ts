@@ -1,0 +1,1821 @@
+// True 3D isometric view on three.js: an orthographic camera at ~35° gives the
+// classic isometric look, tiles are boxes with the generated pixel-art textures
+// on top, units are animated glTF models (with the 2D sprite as a fallback),
+// picking goes through the three.js raycaster. The rules layer (src/core) is
+// untouched: gameplay events from GameState.events drive the animations.
+import * as THREE from 'three';
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
+import { TERRAIN } from '../core/terrain';
+import { visibleTiles } from '../core/visibility';
+import { distance } from '../core/map';
+import { SPELLS, SPELL_IDS, spellRange } from '../core/spells';
+import { ITEMS } from '../core/items';
+import type { GameEvent, GameState, TerrainId } from '../core/types';
+import { itemArtKey, itemCanvas, tileCanvasWithBase, unitCanvas, type ItemArtKey } from './art';
+import { hdItemIcon, hdItemImage, hdTileImage, hdTilesLoaded, loadHdAssets, onHdTilesLoaded } from './hd';
+import { itemModelFor, modelLibrary, UNIT_MODELS } from './models';
+import { Effects3D, makeGlowTexture } from './fx3d';
+import { createMagicalCauldron, type CauldronView } from './cauldron';
+import { createFire, type FireView } from './fire';
+import { createPortal, type PortalView } from './portal';
+import { makeNameLabel } from './nameLabel';
+import type { GameView, RenderOptions } from './view';
+
+const TERRAIN_IDS = Object.keys(TERRAIN) as TerrainId[];
+const CAPACITY = 40 * 40;
+const MOVE_MS_PER_CELL = 240;
+const DEATH_MS = 900;
+const CAM_OFFSET = new THREE.Vector3(40, 42, 40);
+
+type AnyTexSource = HTMLCanvasElement | HTMLImageElement;
+function makeCanvasTexture(canvas: AnyTexSource): THREE.CanvasTexture<AnyTexSource> {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeWhiteTexture(): THREE.CanvasTexture<AnyTexSource> {
+  const canvas = document.createElement('canvas');
+  canvas.width = 4;
+  canvas.height = 4;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 4, 4);
+  }
+  return makeCanvasTexture(canvas);
+}
+
+function ownerColor(state: GameState, owner: number): number {
+  if (owner === 0) return 0x9a9a9a;
+  return state.players.find((p) => p.id === owner)?.color ?? 0xffffff;
+}
+
+/** Blend a colour towards white (k = 0 keeps the colour, k = 1 is white). */
+function blendTowardWhite(color: number, k: number): number {
+  const r = Math.round(((color >> 16) & 0xff) * (1 - k) + 255 * k);
+  const g = Math.round(((color >> 8) & 0xff) * (1 - k) + 255 * k);
+  const b = Math.round((color & 0xff) * (1 - k) + 255 * k);
+  return (r << 16) | (g << 8) | b;
+}
+
+interface ItemView {
+  key: string;
+  root: THREE.Group;
+  sprite: THREE.Sprite | null;
+  model: THREE.Object3D | null;
+  spin: boolean;
+  baseY: number;
+  phase: number;
+}
+
+interface UnitView {
+  unitId: number;
+  kind: 'model' | 'sprite';
+  key: string; // `${kind}:${defId}`
+  assetKey: string | null;
+  root: THREE.Group;
+  sprite: THREE.Sprite | null;
+  model: THREE.Object3D | null;
+  mixer: THREE.AnimationMixer | null;
+  actions: Map<string, THREE.AnimationAction>;
+  /** Animation behaviour per slot: clip name. */
+  clips: Record<string, string | undefined>;
+  currentBase: string | null;
+  oneShotName: string | null;
+  oneShotUntil: number;
+  /** Cloned model materials for owner tinting. */
+  materials: THREE.MeshStandardMaterial[];
+  tint: number;
+  flying: boolean;
+  dyingUntil: number;
+  barsVisible: boolean;
+  /** Performance timestamp when the unit was summoned (scale-in animation). */
+  spawnAt: number;
+  // Movement animation along a cell path.
+  path: THREE.Vector3[];
+  pathIndex: number;
+  segFrom: THREE.Vector3;
+  segStart: number;
+  segDur: number;
+  facing: number;
+  targetFacing: number;
+  // Health bar.
+  barBg: THREE.Sprite;
+  barFg: THREE.Sprite;
+  healthRatio: number;
+  barHeight: number;
+  /** Icon of the item currently held (u.itemInUse), shown above the unit. */
+  itemBadge: THREE.Sprite | null;
+  badgeDefId: string | null;
+  /** Name label shown while the Alt key is held. */
+  nameSprite: THREE.Sprite;
+  nameKey: string;
+}
+
+export class ThreeRenderer implements GameView {
+  private host: HTMLElement | null = null;
+  private renderer: THREE.WebGLRenderer | null = null;
+  private scene: THREE.Scene | null = null;
+  private camera: THREE.OrthographicCamera | null = null;
+  private tileMeshes = new Map<TerrainId, THREE.InstancedMesh>();
+  private fogMesh: THREE.InstancedMesh | null = null;
+  private reachMesh: THREE.InstancedMesh | null = null;
+  private rangeMesh: THREE.InstancedMesh | null = null;
+  private ringGeo: THREE.RingGeometry | null = null;
+  private portalView: PortalView | null = null;
+  private unitViews = new Map<number, UnitView>();
+  private itemViews: (ItemView | undefined)[] = [];
+  private rings: THREE.Mesh[] = [];
+  private whiteTexture: THREE.CanvasTexture<AnyTexSource> | null = null;
+  private texCache = new Map<string, THREE.CanvasTexture<AnyTexSource>>();
+  private raycaster = new THREE.Raycaster();
+  private tmpMatrix = new THREE.Matrix4();
+  private tmpQuat = new THREE.Quaternion();
+  private tmpPos = new THREE.Vector3();
+  private tmpScale = new THREE.Vector3();
+  private cameraRight = new THREE.Vector3();
+  private resizeObserver: ResizeObserver | null = null;
+  private wheelHandler: ((e: WheelEvent) => void) | null = null;
+  private mapW = 36;
+  private mapH = 36;
+  private baseZoom = 1;
+  private userZoom = 1;
+  private lastState: GameState | null = null;
+  private lastOpts: RenderOptions | null = null;
+  private unsubscribeModels: (() => void) | null = null;
+  private hdCancel: (() => void) | null = null;
+  private lastTime = 0;
+  private fx: Effects3D | null = null;
+  private glowTexture: THREE.Texture | null = null;
+  private pendingSpawn = new Map<number, number>();
+  private decorInstances = new Map<string, { mesh: THREE.InstancedMesh; base: THREE.Matrix4 }>();
+  private cauldronViews = new Map<number, CauldronView>();
+  private doorViews = new Map<number, THREE.Group>();
+  private fireViews = new Map<number, FireView>();
+
+  async init(host: HTMLElement): Promise<void> {
+    this.host = host;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: false });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setClearColor(0x050508, 1);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    host.appendChild(renderer.domElement);
+    this.renderer = renderer;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050508);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.52));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.75);
+    // Light from the opposite side of the camera so cast shadows fall visibly on the map.
+    sun.position.set(-11, 24, 13);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -24;
+    sun.shadow.camera.right = 24;
+    sun.shadow.camera.top = 24;
+    sun.shadow.camera.bottom = -24;
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 80;
+    sun.shadow.bias = -0.0008;
+    sun.shadow.normalBias = 0.02;
+    sun.shadow.camera.updateProjectionMatrix();
+    scene.add(sun);
+    scene.add(sun.target);
+    this.scene = scene;
+
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
+    camera.position.set(40, 42, 40);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    this.camera = camera;
+
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    for (const id of TERRAIN_IDS) {
+      const tex = this.getTexture(`tile:${id}`, () => tileCanvasWithBase(id, TERRAIN[id].color));
+      const mat = new THREE.MeshLambertMaterial({ map: tex });
+      const mesh = new THREE.InstancedMesh(boxGeo, mat, CAPACITY);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData.tileIds = [] as number[];
+      scene.add(mesh);
+      this.tileMeshes.set(id, mesh);
+    }
+
+    const fogMat = new THREE.MeshBasicMaterial({ color: 0x0d0d15 });
+    this.fogMesh = new THREE.InstancedMesh(boxGeo, fogMat, CAPACITY);
+    this.fogMesh.count = 0;
+    this.fogMesh.frustumCulled = false;
+    this.fogMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.fogMesh.userData.tileIds = [] as number[];
+    scene.add(this.fogMesh);
+
+    const quadGeo = new THREE.PlaneGeometry(0.88, 0.88).rotateX(-Math.PI / 2);
+    this.reachMesh = new THREE.InstancedMesh(
+      quadGeo,
+      new THREE.MeshBasicMaterial({ color: 0x60ff80, transparent: true, opacity: 0.3, depthWrite: false }),
+      CAPACITY,
+    );
+    this.reachMesh.count = 0;
+    this.reachMesh.frustumCulled = false;
+    this.reachMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.reachMesh.renderOrder = 2;
+    scene.add(this.reachMesh);
+
+    this.rangeMesh = new THREE.InstancedMesh(
+      quadGeo,
+      new THREE.MeshBasicMaterial({ color: 0xffe060, transparent: true, opacity: 0.22, depthWrite: false }),
+      CAPACITY,
+    );
+    this.rangeMesh.count = 0;
+    this.rangeMesh.frustumCulled = false;
+    this.rangeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.rangeMesh.renderOrder = 2;
+    scene.add(this.rangeMesh);
+
+    this.ringGeo = new THREE.RingGeometry(0.4, 0.56, 28).rotateX(-Math.PI / 2);
+
+    this.whiteTexture = makeWhiteTexture();
+    this.glowTexture = makeGlowTexture();
+    this.fx = new Effects3D(scene, this.glowTexture, this.ringGeo);
+
+    this.applySize();
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.applySize());
+      this.resizeObserver.observe(host);
+    }
+    window.addEventListener('resize', this.onWindowResize);
+    this.wheelHandler = (e: WheelEvent) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      this.userZoom = Math.min(6, Math.max(0.6, this.userZoom * factor));
+      this.applySize();
+    };
+    host.addEventListener('wheel', this.wheelHandler, { passive: false });
+
+    this.lastTime = performance.now();
+    renderer.setAnimationLoop(() => this.tick());
+
+    // Start loading 3D models; when one arrives, redraw the current state.
+    this.unsubscribeModels = modelLibrary.onChange(() => this.refresh());
+    if (this.lastState) this.refresh();
+    void modelLibrary.loadAll().then(() => {
+      (window as unknown as { __locModelsReady?: boolean }).__locModelsReady = true;
+    });
+
+    // HD terrain/item art (CC0 Dungeon Crawl Stone Soup tiles); generated pixel
+    // art stays as the fallback until the images arrive.
+    this.hdCancel = onHdTilesLoaded(() => this.applyHdTextures());
+    if (hdTilesLoaded()) this.applyHdTextures();
+    void loadHdAssets();
+  }
+
+  /** Lazily create an InstancedMesh for a scenery model asset. */
+  private decorInstance(assetKey: string): { mesh: THREE.InstancedMesh; base: THREE.Matrix4 } | null {
+    const existing = this.decorInstances.get(assetKey);
+    if (existing) return existing;
+    if (!this.scene) return null;
+    const asset = modelLibrary.get(assetKey);
+    if (!asset) return null;
+    asset.scene.updateMatrixWorld(true);
+    let source: THREE.Mesh | null = null;
+    asset.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!source && m.isMesh) source = m;
+    });
+    const mesh0 = source as THREE.Mesh | null;
+    if (!mesh0) return null;
+    const inst = new THREE.InstancedMesh(mesh0.geometry, mesh0.material as THREE.Material, 600);
+    inst.count = 0;
+    inst.frustumCulled = false;
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.scene.add(inst);
+    const entry = { mesh: inst, base: mesh0.matrixWorld.clone() };
+    this.decorInstances.set(assetKey, entry);
+    return entry;
+  }
+
+  /** Deterministic per-cell pseudo-random value in [0, 1). */
+  private static cellHash(n: number): number {
+    const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return v - Math.floor(v);
+  }
+
+  /** Place tree and cauldron models on the visible forest/cauldron cells. */
+  private renderDecor(
+    state: GameState,
+    offX: number,
+    offZ: number,
+    decorCells: { index: number; kind: 'forest' | 'cauldron' | 'door' | 'fire' }[],
+  ): void {
+    if (!this.scene) return;
+    const w = state.width;
+    const buckets = new Map<string, { x: number; y: number; z: number; angle: number; scale: number }[]>();
+    const push = (assetKey: string, item: { x: number; y: number; z: number; angle: number; scale: number }): void => {
+      let list = buckets.get(assetKey);
+      if (!list) {
+        list = [];
+        buckets.set(assetKey, list);
+      }
+      list.push(item);
+    };
+    const cauldronCells: { index: number; x: number; y: number; z: number; angle: number }[] = [];
+    const doorCells: { index: number; x: number; y: number; z: number; angle: number }[] = [];
+    const fireCells: { index: number; x: number; y: number; z: number; level: number }[] = [];
+    const isWallLike = (cx: number, cy: number): boolean => {
+      if (cx < 0 || cy < 0 || cx >= w || cy >= state.height) return false;
+      const t = state.terrain[cy * w + cx];
+      return t === 'wall' || t === 'door';
+    };
+    for (const cell of decorCells) {
+      const x = cell.index % w;
+      const y = Math.floor(cell.index / w);
+      const h1 = ThreeRenderer.cellHash(cell.index);
+      const h2 = ThreeRenderer.cellHash(cell.index + 17);
+      if (cell.kind === 'forest') {
+        const assetKey = h1 < 0.5 ? 'tree_a' : 'tree_b';
+        const ground = Math.max(0.06, TERRAIN.grass.elevation);
+        push(assetKey, {
+          x: x - offX,
+          y: ground,
+          z: y - offZ,
+          angle: h2 * Math.PI * 2,
+          scale: 0.85 + ThreeRenderer.cellHash(cell.index + 31) * 0.3,
+        });
+      } else if (cell.kind === 'cauldron') {
+        const ground = Math.max(0.06, TERRAIN.floor.elevation);
+        cauldronCells.push({ index: cell.index, x: x - offX, y: ground, z: y - offZ, angle: h2 * Math.PI * 2 });
+      } else if (cell.kind === 'fire') {
+        const field = state.fires.find((f) => f.y * w + f.x === cell.index);
+        const base = field?.base;
+        const baseId: TerrainId = base && base !== 'fire' && base !== 'blob' && TERRAIN[base] ? base : 'floor';
+        const ground = Math.max(0.06, TERRAIN[baseId].elevation);
+        fireCells.push({ index: cell.index, x: x - offX, y: ground, z: y - offZ, level: field?.level ?? 1 });
+      } else {
+        // Door: the frame runs along the wall line (X when walls are left/right,
+        // Z when walls are above/below on the grid).
+        const ground = Math.max(0.06, TERRAIN.floor.elevation);
+        const sideWalls = (isWallLike(x - 1, y) ? 1 : 0) + (isWallLike(x + 1, y) ? 1 : 0);
+        const frontWalls = (isWallLike(x, y - 1) ? 1 : 0) + (isWallLike(x, y + 1) ? 1 : 0);
+        const angle = sideWalls === 0 && frontWalls > 0 ? Math.PI / 2 : 0;
+        doorCells.push({ index: cell.index, x: x - offX, y: ground, z: y - offZ, angle });
+      }
+    }
+    // Doors: cloned wall_doorway model oriented along the adjacent walls.
+    const activeDoors = new Set<number>();
+    for (const d of doorCells) {
+      let group = this.doorViews.get(d.index);
+      if (!group) {
+        const asset = modelLibrary.get('door_wall');
+        if (!asset) continue;
+        group = cloneSkeleton(asset.scene) as THREE.Group;
+        group.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.frustumCulled = false;
+        });
+        this.scene.add(group);
+        this.doorViews.set(d.index, group);
+      }
+      group.visible = true;
+      group.position.set(d.x, d.y, d.z);
+      group.rotation.y = d.angle;
+      activeDoors.add(d.index);
+    }
+    for (const [idx, group] of this.doorViews) {
+      if (!activeDoors.has(idx)) group.visible = false;
+    }
+    // Burning cells: layered animated flames, embers, smoke and ground glow.
+    if (this.glowTexture) {
+      const activeFires = new Set<number>();
+      for (const c of fireCells) {
+        let view = this.fireViews.get(c.index);
+        if (!view) {
+          view = createFire(c.index, this.glowTexture);
+          this.fireViews.set(c.index, view);
+          this.scene.add(view.group);
+        }
+        view.group.visible = true;
+        view.group.position.set(c.x, c.y, c.z);
+        // Stronger fires (higher spell level) burn a little larger.
+        view.group.scale.setScalar(0.9 + Math.min(0.45, Math.max(0, c.level - 1) * 0.09));
+        activeFires.add(c.index);
+      }
+      for (const [idx, view] of this.fireViews) {
+        if (!activeFires.has(idx)) view.group.visible = false;
+      }
+    }
+    // Magical cauldrons: animated procedural models (brewing brew, bubbles, glow).
+    if (this.glowTexture) {
+      const activeCauldrons = new Set<number>();
+      for (const c of cauldronCells) {
+        let view = this.cauldronViews.get(c.index);
+        if (!view) {
+          view = createMagicalCauldron(this.glowTexture);
+          this.cauldronViews.set(c.index, view);
+          this.scene.add(view.group);
+        }
+        view.group.visible = true;
+        view.group.position.set(c.x, c.y, c.z);
+        view.group.rotation.y = c.angle;
+        activeCauldrons.add(c.index);
+      }
+      for (const [idx, view] of this.cauldronViews) {
+        if (!activeCauldrons.has(idx)) view.group.visible = false;
+      }
+    }
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const activeKeys = new Set<string>();
+    for (const [assetKey, list] of buckets) {
+      const inst = this.decorInstance(assetKey);
+      if (!inst) continue;
+      activeKeys.add(assetKey);
+      const count = Math.min(list.length, 600);
+      for (let i = 0; i < count; i++) {
+        const it = list[i];
+        q.setFromAxisAngle(up, it.angle);
+        this.tmpPos.set(it.x, it.y, it.z);
+        this.tmpScale.set(it.scale, it.scale, it.scale);
+        this.tmpMatrix.compose(this.tmpPos, q, this.tmpScale).multiply(inst.base);
+        inst.mesh.setMatrixAt(i, this.tmpMatrix);
+      }
+      inst.mesh.count = count;
+      inst.mesh.instanceMatrix.needsUpdate = true;
+      inst.mesh.boundingSphere = null;
+      inst.mesh.visible = count > 0;
+    }
+    for (const [assetKey, inst] of this.decorInstances) {
+      if (!activeKeys.has(assetKey)) {
+        inst.mesh.count = 0;
+        inst.mesh.visible = false;
+      }
+    }
+  }
+
+  /** Swap tile and item textures to the HD images once they are loaded. */
+  private applyHdTextures(): void {
+    if (!this.scene) return;
+    for (const id of TERRAIN_IDS) {
+      const img = hdTileImage(id, 128);
+      const mesh = this.tileMeshes.get(id);
+      if (!img || !mesh) continue;
+      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const old = this.texCache.get(`tile:${id}`);
+      const tex = makeCanvasTexture(img);
+      this.texCache.set(`tile:${id}`, tex);
+      mat.map = tex;
+      mat.needsUpdate = true;
+      if (old && old !== tex) old.dispose();
+    }
+    // Recreate map item views so fallback sprite icons pick up HD art.
+    this.clearItemViews();
+    this.refresh();
+  }
+
+  private disposeItemView(iv: ItemView): void {
+    if (this.scene) this.scene.remove(iv.root);
+    if (iv.sprite) {
+      (iv.sprite.material as THREE.SpriteMaterial).dispose();
+    }
+    iv.root.clear();
+  }
+
+  private clearItemViews(): void {
+    for (const iv of this.itemViews) {
+      if (iv) this.disposeItemView(iv);
+    }
+    this.itemViews = [];
+  }
+
+  private createItemView(
+    key: string,
+    defId: string,
+    artKey: ItemArtKey,
+    modelDef: { asset: string; scale?: number; spin?: boolean } | null,
+    modelAsset: ReturnType<typeof modelLibrary.get>,
+  ): ItemView {
+    const root = new THREE.Group();
+    this.scene?.add(root);
+    let model: THREE.Object3D | null = null;
+    let sprite: THREE.Sprite | null = null;
+    const useModel = !!modelDef && !!modelAsset;
+    if (useModel && modelDef && modelAsset) {
+      const clone = cloneSkeleton(modelAsset.scene) as THREE.Group;
+      const sc = modelDef.scale ?? 1;
+      clone.scale.multiplyScalar(sc);
+      clone.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.isMesh) {
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.frustumCulled = false;
+        }
+      });
+      root.add(clone);
+      model = clone;
+    } else {
+      sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.itemTexture(artKey),
+          transparent: true,
+          alphaTest: 0.05,
+          depthWrite: false,
+        }),
+      );
+      sprite.scale.set(0.65, 0.65, 1);
+      sprite.position.y = 0.32;
+      sprite.renderOrder = 8;
+      root.add(sprite);
+    }
+    void defId;
+    return {
+      key,
+      root,
+      sprite,
+      model,
+      spin: modelDef?.spin ?? true,
+      baseY: 0,
+      phase: Math.random() * Math.PI * 2,
+    };
+  }
+
+  private itemTexture(key: ItemArtKey): THREE.CanvasTexture<AnyTexSource> {
+    const img = hdItemImage(key);
+    if (img) return this.getTexture(`itemhd:${key}`, () => img);
+    return this.getTexture(`item:${key}`, () => itemCanvas(key));
+  }
+
+  private refresh(): void {
+    if (this.lastState && this.lastOpts) this.render(this.lastState, this.lastOpts);
+  }
+
+  private tick(): void {
+    if (!this.scene || !this.camera || !this.renderer) return;
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0, (now - this.lastTime) / 1000));
+    this.lastTime = now;
+    this.updateUnits(now, dt);
+    this.animateItems(now, dt);
+    for (const view of this.cauldronViews.values()) {
+      if (view.group.visible) view.update(now, dt);
+    }
+    for (const view of this.fireViews.values()) {
+      if (view.group.visible) view.update(now, dt);
+    }
+    this.fx?.update(now, dt);
+    if (this.portalView && this.portalView.group.visible) this.portalView.update(now, dt);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Gentle hover and slow spin for items lying on the map. */
+  private animateItems(now: number, dt: number): void {
+    for (const iv of this.itemViews) {
+      if (!iv || !iv.root.visible) continue;
+      iv.root.position.y = iv.baseY + 0.03 + Math.sin(now / 520 + iv.phase) * 0.04;
+      if (iv.spin) iv.root.rotation.y += dt * 0.9;
+      void now;
+    }
+  }
+
+  /** Per-frame update: movement interpolation, facing, animation mixers, bars. */
+  private updateUnits(now: number, dt: number): void {
+    if (!this.camera) return;
+    this.camera.updateMatrixWorld();
+    this.cameraRight.setFromMatrixColumn(this.camera.matrixWorld, 0).normalize();
+    for (const view of this.unitViews.values()) {
+      const root = view.root;
+      // Movement animation along the path, cell by cell.
+      let moving = false;
+      if (view.pathIndex < view.path.length) {
+        const target = view.path[view.pathIndex];
+        if (view.segDur <= 0) {
+          root.position.copy(target);
+          view.pathIndex++;
+          if (view.pathIndex < view.path.length) this.startSegment(view, now);
+          else {
+            view.path = [];
+            view.pathIndex = 0;
+          }
+        } else {
+          const t = Math.min(1, Math.max(0, (now - view.segStart) / view.segDur));
+          const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+          root.position.set(
+            view.segFrom.x + (target.x - view.segFrom.x) * ease,
+            view.segFrom.y + (target.y - view.segFrom.y) * ease,
+            view.segFrom.z + (target.z - view.segFrom.z) * ease,
+          );
+          if (t >= 1) {
+            root.position.copy(target);
+            view.pathIndex++;
+            if (view.pathIndex < view.path.length) this.startSegment(view, now);
+            else {
+              view.path = [];
+              view.pathIndex = 0;
+            }
+          } else {
+            moving = true;
+          }
+        }
+      }
+      // Facing smoothing.
+      let diff = view.targetFacing - view.facing;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) > 0.001) {
+        view.facing += diff * Math.min(1, dt * 14);
+        root.rotation.y = view.facing;
+      }
+
+      // Summon scale-in with a small overshoot.
+      if (view.spawnAt > 0) {
+        const st = Math.min(1, Math.max(0, (now - view.spawnAt) / 480));
+        if (st >= 1) {
+          view.spawnAt = 0;
+          root.scale.setScalar(1);
+        } else {
+          const c1 = 1.70158;
+          const c3 = c1 + 1;
+          const e = 1 + c3 * Math.pow(st - 1, 3) + c1 * Math.pow(st - 1, 2);
+          root.scale.setScalar(Math.max(0.05, 0.12 + 0.88 * e));
+        }
+      }
+
+      if (view.mixer) {
+        // One-shot animations finish and fall back to idle/walk.
+        if (view.oneShotName && now >= view.oneShotUntil) {
+          view.oneShotName = null;
+          this.setBaseClip(view, moving ? 'walk' : 'idle');
+        }
+        if (!view.oneShotName) {
+          this.setBaseClip(view, moving ? 'walk' : 'idle');
+        }
+        view.mixer.update(dt);
+      }
+
+      // Health bar follows the root.
+      const p = root.position;
+      const barY = p.y + view.barHeight;
+      view.barBg.visible = view.barsVisible;
+      view.barBg.position.set(p.x, barY, p.z);
+      const ratio = view.healthRatio;
+      view.barFg.visible = view.barsVisible && ratio > 0;
+      view.barFg.position.set(
+        p.x + this.cameraRight.x * (0.45 * (ratio - 1)),
+        barY,
+        p.z + this.cameraRight.z * (0.45 * (ratio - 1)),
+      );
+
+      // Icon of the item in use floats above the health bar.
+      const badge = view.itemBadge;
+      if (badge) {
+        const defId = view.barsVisible ? view.badgeDefId : null;
+        const img = defId ? hdItemIcon(defId) : null;
+        const def = defId ? ITEMS[defId] : undefined;
+        const tex = img
+          ? this.getTexture(`badge:${defId}`, () => img)
+          : def
+            ? this.itemTexture(itemArtKey(def))
+            : null;
+        if (defId && tex) {
+          const mat = badge.material as THREE.SpriteMaterial;
+          if (mat.map !== tex) {
+            mat.map = tex;
+            mat.needsUpdate = true;
+          }
+          mat.color.setHex(defId.startsWith('magic_') ? 0xffd870 : 0xffffff);
+          badge.visible = true;
+          badge.position.set(p.x, barY + 0.42, p.z);
+        } else {
+          badge.visible = false;
+        }
+      }
+
+      // Name label (held Alt): follows the unit above badge / bar.
+      const nameSprite = view.nameSprite;
+      const showNames = !!this.lastOpts?.showNames && view.barsVisible;
+      if (showNames) {
+        const label = view.nameKey;
+        if (label && nameSprite.material.map) {
+          const lift = badge && badge.visible ? 0.78 : 0.36;
+          nameSprite.visible = true;
+          nameSprite.position.set(p.x, barY + lift, p.z);
+          const canvas = nameSprite.material.map.image as HTMLCanvasElement | undefined;
+          const aspect = canvas && canvas.height > 0 ? canvas.width / canvas.height : 4;
+          const h = 0.34;
+          nameSprite.scale.set(h * aspect, h, 1);
+        } else {
+          nameSprite.visible = false;
+        }
+      } else {
+        nameSprite.visible = false;
+      }
+
+      // Remove finished death animations.
+      if (view.dyingUntil > 0 && now > view.dyingUntil) {
+        view.dyingUntil = 0;
+        view.root.visible = false;
+        view.barBg.visible = false;
+        view.barFg.visible = false;
+        if (view.itemBadge) view.itemBadge.visible = false;
+        view.nameSprite.visible = false;
+      }
+    }
+    // Selection / engaged rings follow the animated unit positions.
+    for (const ring of this.rings) {
+      const uid = ring.userData.unitId as number | undefined;
+      if (uid === undefined || !ring.visible) continue;
+      const view = this.unitViews.get(uid);
+      if (!view) continue;
+      const p = view.root.position;
+      ring.position.set(p.x, p.y - (view.flying ? 1.0 : 0) + 0.08, p.z);
+    }
+  }
+
+  private onWindowResize = (): void => {
+    this.applySize();
+  };
+
+  private getTexture(key: string, build: () => AnyTexSource): THREE.CanvasTexture<AnyTexSource> {
+    let tex = this.texCache.get(key);
+    if (!tex) {
+      tex = makeCanvasTexture(build());
+      this.texCache.set(key, tex);
+    }
+    return tex;
+  }
+
+  private applySize(): void {
+    if (!this.host || !this.renderer || !this.camera) return;
+    const w = Math.max(1, this.host.clientWidth);
+    const h = Math.max(1, this.host.clientHeight);
+    this.renderer.setSize(w, h);
+    const aspect = w / h;
+    const halfH = 26;
+    const cam = this.camera;
+    cam.top = halfH;
+    cam.bottom = -halfH;
+    cam.left = -halfH * aspect;
+    cam.right = halfH * aspect;
+    // Compute the fit zoom with the camera looking at the map centre.
+    cam.position.set(CAM_OFFSET.x, CAM_OFFSET.y, CAM_OFFSET.z);
+    cam.lookAt(0, 0, 0);
+    cam.zoom = 1;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    this.fitZoom();
+    this.updateCamera();
+  }
+
+  /** Place the camera: look at the map centre, or at the selected unit when zoomed in. */
+  private updateCamera(): void {
+    const cam = this.camera;
+    if (!cam) return;
+    let fx = 0;
+    let fy = 0;
+    let fz = 0;
+    if (this.userZoom > 1.2 && this.lastState && this.lastOpts?.selectedUnitId != null) {
+      const sel = this.lastState.units.find((u) => u.id === this.lastOpts!.selectedUnitId && u.alive);
+      if (sel) {
+        fx = sel.x - (this.mapW - 1) / 2;
+        fz = sel.y - (this.mapH - 1) / 2;
+        fy = 0.4;
+      }
+    }
+    cam.position.set(fx + CAM_OFFSET.x, fy + CAM_OFFSET.y, fz + CAM_OFFSET.z);
+    cam.lookAt(fx, fy, fz);
+    cam.zoom = this.baseZoom * this.userZoom;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+  }
+
+  /** Compute the zoom at which the whole map fits the viewport. */
+  private fitZoom(): void {
+    if (!this.camera) return;
+    const hx = this.mapW / 2;
+    const hz = this.mapH / 2;
+    const v = new THREE.Vector3();
+    let maxAbs = 0;
+    for (const x of [-hx, hx]) {
+      for (const z of [-hz, hz]) {
+        for (const y of [-0.1, 1.6, 3]) {
+          v.set(x, y, z).project(this.camera);
+          maxAbs = Math.max(maxAbs, Math.abs(v.x), Math.abs(v.y));
+        }
+      }
+    }
+    this.baseZoom = maxAbs > 0 ? 0.94 / maxAbs : 1;
+  }
+
+  // -------------------------------------------------------------------------
+  // Unit views
+  // -------------------------------------------------------------------------
+
+  private createView(
+    u: { id: number; kind: 'wizard' | 'creature'; defId: string },
+  ): UnitView | null {
+    if (!this.scene || !this.whiteTexture) return null;
+    const unitModel = UNIT_MODELS[u.kind === 'wizard' ? 'wizard' : u.defId];
+    const asset = unitModel ? modelLibrary.get(unitModel.asset) : null;
+    const useModel = !!unitModel && !!asset;
+
+    const root = new THREE.Group();
+    this.scene.add(root);
+
+    const barBg = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.whiteTexture, color: 0x101010, depthTest: false }),
+    );
+    barBg.scale.set(0.9, 0.1, 1);
+    barBg.renderOrder = 11;
+    const barFg = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.whiteTexture, depthTest: false }),
+    );
+    barFg.scale.set(0.9, 0.09, 1);
+    barFg.renderOrder = 12;
+    this.scene.add(barBg, barFg);
+
+    const itemBadge = new THREE.Sprite(
+      new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.05, depthTest: false, depthWrite: false }),
+    );
+    itemBadge.scale.set(0.52, 0.52, 1);
+    itemBadge.renderOrder = 13;
+    itemBadge.visible = false;
+    this.scene.add(itemBadge);
+
+    const nameSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }),
+    );
+    nameSprite.scale.set(1, 0.3, 1);
+    nameSprite.renderOrder = 14;
+    nameSprite.visible = false;
+    this.scene.add(nameSprite);
+
+    const view: UnitView = {
+      unitId: u.id,
+      kind: useModel ? 'model' : 'sprite',
+      key: `${u.kind}:${u.defId}`,
+      assetKey: useModel ? unitModel!.asset : null,
+      root,
+      sprite: null,
+      model: null,
+      mixer: null,
+      actions: new Map(),
+      clips: {},
+      currentBase: null,
+      oneShotName: null,
+      oneShotUntil: 0,
+      materials: [],
+      tint: 0xffffff,
+      flying: false,
+      dyingUntil: 0,
+      barsVisible: false,
+      spawnAt: 0,
+      path: [],
+      pathIndex: 0,
+      segFrom: new THREE.Vector3(),
+      segStart: 0,
+      segDur: 0,
+      facing: 0,
+      targetFacing: 0,
+      barBg,
+      barFg,
+      healthRatio: 1,
+      barHeight: useModel ? 1.55 : 1.4,
+      itemBadge,
+      badgeDefId: null,
+      nameSprite,
+      nameKey: '',
+    };
+
+    if (useModel && asset) {
+      const scale = unitModel!.scale ?? 1;
+      const clone = cloneSkeleton(asset.scene) as THREE.Group;
+      clone.scale.multiplyScalar(scale);
+      const materials: THREE.MeshStandardMaterial[] = [];
+      clone.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const srcMat = mesh.material as THREE.MeshStandardMaterial | THREE.MeshStandardMaterial[];
+        if (Array.isArray(srcMat)) {
+          mesh.material = srcMat.map((m) => this.cloneMaterial(m, materials));
+        } else {
+          mesh.material = this.cloneMaterial(srcMat, materials);
+        }
+        mesh.castShadow = true;
+        mesh.receiveShadow = false;
+        mesh.frustumCulled = false;
+      });
+      root.add(clone);
+      view.model = clone;
+      view.materials = materials;
+      view.mixer = new THREE.AnimationMixer(clone);
+      view.clips = asset.def.clips as Record<string, string | undefined>;
+      for (const slot of ['idle', 'walk', 'attack', 'hit', 'death', 'cast']) {
+        const name = view.clips[slot];
+        if (!name) continue;
+        const clip = asset.animations.find((c) => c.name === name);
+        if (clip) view.actions.set(name, view.mixer.clipAction(clip));
+      }
+      view.barHeight = 1.55 * Math.max(0.75, Math.min(1.4, scale));
+      this.setBaseClip(view, 'idle');
+    } else {
+      const sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.getTexture(`unit:${u.kind}:${u.defId}`, () => unitCanvas(u.kind, u.defId)),
+          transparent: true,
+          alphaTest: 0.05,
+          depthWrite: false,
+        }),
+      );
+      sprite.scale.set(1.35, 1.35, 1);
+      sprite.position.y = 0.7;
+      sprite.renderOrder = 10;
+      root.add(sprite);
+      view.sprite = sprite;
+    }
+
+    this.unitViews.set(u.id, view);
+    return view;
+  }
+
+  private cloneMaterial(src: THREE.Material, sink: THREE.MeshStandardMaterial[]): THREE.Material {
+    const mat = (src as THREE.MeshStandardMaterial).clone();
+    sink.push(mat);
+    return mat;
+  }
+
+  private setBaseClip(view: UnitView, slot: 'idle' | 'walk'): void {
+    if (!view.mixer) return;
+    const name = view.clips[slot] ?? view.clips.idle;
+    if (!name) return;
+    const action = this.actionFor(view, name);
+    if (!action) return;
+    if (view.currentBase === name) return;
+    const prevName = view.currentBase;
+    action.enabled = true;
+    action.setLoop(THREE.LoopRepeat, Infinity);
+    action.clampWhenFinished = false;
+    action.reset();
+    action.setEffectiveTimeScale(1);
+    action.setEffectiveWeight(1);
+    action.fadeIn(0.15);
+    action.play();
+    if (prevName && prevName !== name) {
+      const prev = view.actions.get(prevName);
+      if (prev) prev.fadeOut(0.15);
+    }
+    view.currentBase = name;
+  }
+
+  private actionFor(view: UnitView, name: string): THREE.AnimationAction | null {
+    if (!view.mixer) return null;
+    let action = view.actions.get(name);
+    if (action) return action;
+    const asset = view.assetKey ? modelLibrary.get(view.assetKey) : null;
+    if (!asset) return null;
+    const clip = asset.animations.find((c) => c.name === name);
+    if (!clip) return null;
+    action = view.mixer.clipAction(clip);
+    view.actions.set(name, action);
+    return action;
+  }
+
+  private playOneShot(view: UnitView, slot: 'attack' | 'hit' | 'death' | 'cast', now: number): void {
+    if (!view.mixer) return;
+    const name = view.clips[slot];
+    if (!name) return;
+    // Avoid restarting the same reaction twice (melee + damage events for one hit).
+    if (view.oneShotName === name && now < view.oneShotUntil - 50) return;
+    if (slot === 'death' && view.dyingUntil > 0) return;
+    const action = this.actionFor(view, name);
+    if (!action) return;
+    const prevBase = view.currentBase;
+    action.enabled = true;
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.reset();
+    action.setEffectiveTimeScale(1);
+    action.setEffectiveWeight(1);
+    action.fadeIn(0.08);
+    action.play();
+    if (prevBase && prevBase !== name) {
+      const prev = view.actions.get(prevBase);
+      if (prev) prev.fadeOut(0.08);
+      view.currentBase = null;
+    }
+    const clip = action.getClip();
+    const durationMs = Math.max(300, clip.duration * 1000);
+    view.oneShotName = name;
+    view.oneShotUntil = now + (slot === 'death' ? Math.max(durationMs, DEATH_MS) : durationMs);
+  }
+
+  private faceToward(view: UnitView, target: UnitView): void {
+    const dx = target.root.position.x - view.root.position.x;
+    const dz = target.root.position.z - view.root.position.z;
+    if (Math.abs(dx) < 0.001 && Math.abs(dz) < 0.001) return;
+    view.targetFacing = Math.atan2(dx, dz);
+  }
+
+  /** World position of a map cell (cell centres are integer world coordinates). */
+  private cellWorld(state: GameState, x: number, y: number, flying: boolean): THREE.Vector3 {
+    const w = state.width;
+    const h = state.height;
+    const tile = state.terrain[y * w + x];
+    const elev = Math.max(0.06, TERRAIN[tile]?.elevation ?? 0.1);
+    return new THREE.Vector3(x - (w - 1) / 2, elev + (flying ? 1.0 : 0), y - (h - 1) / 2);
+  }
+
+  /** Append waypoints to a unit's movement path (or start it when idle). */
+  private enqueuePath(view: UnitView, pts: THREE.Vector3[], now: number): void {
+    if (pts.length === 0) return;
+    const idle = view.pathIndex >= view.path.length;
+    if (idle) {
+      view.path = pts;
+      view.pathIndex = 0;
+      this.startSegment(view, now);
+    } else {
+      view.path.push(...pts);
+    }
+  }
+
+  /** Begin the current path segment: duration from its length, facing toward it. */
+  private startSegment(view: UnitView, now: number): void {
+    const target = view.path[view.pathIndex];
+    if (!target) return;
+    view.segFrom.copy(view.root.position);
+    const dx = target.x - view.segFrom.x;
+    const dz = target.z - view.segFrom.z;
+    const dist = view.segFrom.distanceTo(target);
+    view.segStart = now;
+    view.segDur = dist < 0.001 ? 0 : Math.max(MOVE_MS_PER_CELL * 0.6, dist * MOVE_MS_PER_CELL);
+    if (Math.hypot(dx, dz) > 0.001) {
+      view.targetFacing = Math.atan2(dx, dz);
+    }
+  }
+
+  /** World position of a unit (its animated root, or its cell). */
+  private unitWorld(state: GameState, unitId: number): THREE.Vector3 | null {
+    const view = this.unitViews.get(unitId);
+    if (view) return view.root.position.clone();
+    const u = state.units.find((x) => x.id === unitId);
+    if (!u) return null;
+    return this.cellWorld(state, u.x, u.y, u.flying);
+  }
+
+  /** Spawn visual effects for a cast spell (projectiles, bursts, auras...). */
+  private spawnSpellFx(ev: Extract<GameEvent, { type: 'spell' }>, now: number): void {
+    const st = this.lastState;
+    const fx = this.fx;
+    if (!st || !fx) return;
+    const casterFeet = this.unitWorld(st, ev.unitId) ?? this.cellWorld(st, 0, 0, false);
+    const caster = casterFeet.clone().add(new THREE.Vector3(0, 0.55, 0));
+    const hasTarget = ev.tx !== undefined && ev.ty !== undefined;
+    const targetFeet = hasTarget ? this.cellWorld(st, ev.tx!, ev.ty!, false) : casterFeet.clone();
+    const target = targetFeet.clone().add(new THREE.Vector3(0, 0.55, 0));
+    const spell = SPELLS[ev.spellId];
+    const id = ev.spellId;
+
+    // Small cast ring under the caster for every spell.
+    fx.shockwave(casterFeet, 0x9f8fff, { from: 0.15, to: 0.95, duration: 450, opacity: 0.55 });
+
+    if (spell && (spell.category === 'summon' || spell.category === 'dragon')) {
+      fx.aura(caster, 0xffe070, 520);
+      return;
+    }
+    switch (id) {
+      case 'magic_bolt':
+        fx.projectile(caster, target, 0x66ccff, () => {
+          fx.burst(target, 0x66ccff, { count: 12, speed: 1.8, life: 600, size: 0.4, color2: 0xffffff });
+          fx.flash(target, 0x66ccff, 2.0, 300);
+          fx.shockwave(targetFeet, 0x66ccff, { from: 0.2, to: 1.4, duration: 450 });
+        });
+        break;
+      case 'magic_lightning':
+        fx.lightning(caster, target, 0x8fd8ff);
+        break;
+      case 'magic_attack':
+        fx.shockwave(targetFeet, 0xc050ff, { from: 0.25, to: 2.0, duration: 600 });
+        fx.burst(target, 0xc050ff, { count: 16, speed: 2.0, life: 700, size: 0.42, color2: 0xffffff });
+        fx.flash(target, 0xc050ff, 2.2, 340);
+        break;
+      case 'curse':
+        fx.shockwave(targetFeet, 0x7a30ff, { from: 0.2, to: 1.5, duration: 750 });
+        fx.burst(target, 0x7a30ff, { count: 12, speed: 1.0, life: 800, gravity: -0.4, size: 0.4, color2: 0x301050 });
+        fx.flash(target, 0x9a50ff, 1.6, 450);
+        break;
+      case 'subversion':
+        fx.shockwave(targetFeet, 0xff60c0, { from: 0.2, to: 1.6, duration: 700 });
+        fx.burst(target, 0xff60c0, { count: 12, speed: 1.2, life: 750, gravity: -0.5, size: 0.38, color2: 0xffffff });
+        break;
+      case 'magic_fire':
+        fx.flames(targetFeet, 0xff7020);
+        break;
+      case 'gooey_blob':
+        fx.shockwave(targetFeet, 0x80e040, { from: 0.2, to: 1.7, duration: 650 });
+        fx.burst(target, 0x80e040, { count: 14, speed: 1.5, life: 700, gravity: -2.6, size: 0.42, color2: 0xc050ff });
+        break;
+      case 'tangle_vine':
+        fx.shockwave(targetFeet, 0x40d060, { from: 0.3, to: 2.8, duration: 850, opacity: 0.8 });
+        fx.burst(target, 0x40d060, { count: 16, speed: 1.3, life: 900, gravity: -1.0, size: 0.36, color2: 0x1f8f4f });
+        break;
+      case 'flood':
+        fx.shockwave(targetFeet, 0x40a0ff, { from: 0.3, to: 2.8, duration: 850, opacity: 0.8 });
+        fx.burst(target, 0x40a0ff, { count: 16, speed: 1.2, life: 850, gravity: -1.6, size: 0.36, color2: 0x8fd8ff });
+        break;
+      case 'magic_shield':
+        fx.aura(casterFeet.clone().add(new THREE.Vector3(0, 0.6, 0)), 0xffd040, 1100);
+        fx.shockwave(casterFeet, 0xffd040, { from: 0.3, to: 1.4, duration: 700 });
+        break;
+      case 'magic_eye':
+        fx.shockwave(targetFeet, 0x30d0e0, { from: 0.15, to: 1.3, duration: 650 });
+        fx.flash(target, 0x30d0e0, 1.8, 420);
+        fx.burst(target, 0x30d0e0, { count: 8, speed: 0.9, life: 700, gravity: -0.6, size: 0.32 });
+        break;
+      case 'enchant':
+        fx.shockwave(targetFeet, 0xffd040, { from: 0.15, to: 1.2, duration: 650 });
+        fx.burst(target, 0xffd040, { count: 10, speed: 1.0, life: 700, gravity: -1.0, size: 0.34, color2: 0xffffff });
+        break;
+      case 'teleport':
+        // The teleport event (final position) spawns the collapse/reappear fxs.
+        break;
+      case 'strength_potion':
+        fx.aura(caster, 0xff6040, 800);
+        fx.burst(caster, 0xff6040, { count: 10, speed: 0.8, life: 800, gravity: -1.2, size: 0.36 });
+        break;
+      case 'protection_potion':
+        fx.aura(caster, 0x60b0ff, 800);
+        fx.burst(caster, 0x60b0ff, { count: 10, speed: 0.8, life: 800, gravity: -1.2, size: 0.36 });
+        break;
+      case 'invisibility_potion':
+        fx.aura(caster, 0xc8c8ff, 800);
+        fx.burst(caster, 0xc8c8ff, { count: 10, speed: 0.8, life: 800, gravity: -1.2, size: 0.36 });
+        break;
+      case 'speed_potion':
+        fx.aura(caster, 0xffe040, 800);
+        fx.burst(caster, 0xffe040, { count: 10, speed: 0.9, life: 750, gravity: -1.2, size: 0.36 });
+        break;
+      case 'flying_potion':
+        fx.aura(caster, 0x80e8ff, 800);
+        fx.burst(caster, 0x80e8ff, { count: 10, speed: 0.9, life: 800, gravity: -1.0, size: 0.36 });
+        break;
+      case 'super_potion':
+        fx.aura(caster, 0xffd040, 950);
+        fx.burst(caster, 0xffd040, { count: 14, speed: 1.0, life: 850, gravity: -1.2, size: 0.38, color2: 0xffffff });
+        break;
+      case 'healing_potion':
+        fx.aura(caster, 0x50e070, 850);
+        fx.burst(caster, 0x50e070, { count: 12, speed: 0.8, life: 850, gravity: -1.3, size: 0.36, color2: 0xffffff });
+        break;
+      default:
+        fx.aura(caster, 0x9f8fff, 500);
+        break;
+    }
+    void now;
+  }
+
+  private handleEvents(events: GameEvent[]): void {
+    const now = performance.now();
+    for (const ev of events) {
+      switch (ev.type) {
+        case 'melee': {
+          const attacker = this.unitViews.get(ev.attackerId);
+          const target = this.unitViews.get(ev.targetId);
+          if (attacker) {
+            this.playOneShot(attacker, 'attack', now);
+            if (target) {
+              this.faceToward(attacker, target);
+              snapFacing(attacker);
+            }
+          }
+          if (target && ev.hit) {
+            this.playOneShot(target, 'hit', now);
+            this.spawnHitFx(ev.targetId, 0xffd070);
+          }
+          break;
+        }
+        case 'ranged': {
+          const attacker = this.unitViews.get(ev.attackerId);
+          const target = this.unitViews.get(ev.targetId);
+          if (attacker) {
+            this.playOneShot(attacker, 'attack', now);
+            if (target) {
+              this.faceToward(attacker, target);
+              snapFacing(attacker);
+            }
+          }
+          const st = this.lastState;
+          const fx = this.fx;
+          const from = st && attacker ? attacker.root.position.clone().add(new THREE.Vector3(0, 0.55, 0)) : null;
+          const to = st ? this.unitWorld(st, ev.targetId)?.add(new THREE.Vector3(0, 0.55, 0)) ?? null : null;
+          if (fx && from && to) {
+            fx.projectile(from, to, 0xffd070, () => {
+              if (ev.hit) fx.burst(to, 0xffd070, { count: 8, speed: 1.4, life: 450, size: 0.32 });
+            });
+          }
+          if (target && ev.hit) this.playOneShot(target, 'hit', now);
+          break;
+        }
+        case 'damage': {
+          const view = this.unitViews.get(ev.unitId);
+          if (view && !ev.killed) {
+            this.playOneShot(view, 'hit', now);
+            this.spawnHitFx(ev.unitId, 0xff5050);
+          }
+          break;
+        }
+        case 'death': {
+          const view = this.unitViews.get(ev.unitId);
+          if (view) {
+            this.playOneShot(view, 'death', now);
+            view.dyingUntil = now + DEATH_MS;
+            view.barsVisible = false;
+            this.spawnHitFx(ev.unitId, 0xff6040, true);
+          }
+          break;
+        }
+        case 'spell': {
+          const view = this.unitViews.get(ev.unitId);
+          if (view) this.playOneShot(view, 'cast', now);
+          this.spawnSpellFx(ev, now);
+          break;
+        }
+        case 'teleport': {
+          const view = this.unitViews.get(ev.unitId);
+          if (view && this.lastState) {
+            const w = this.lastState.width;
+            const h = this.lastState.height;
+            const tile = this.lastState.terrain[ev.toY * w + ev.toX];
+            const elev = Math.max(0.06, TERRAIN[tile]?.elevation ?? 0.1);
+            const z = elev + (view.flying ? 1.0 : 0);
+            const px = ev.toX - (w - 1) / 2;
+            const pz = ev.toY - (h - 1) / 2;
+            const fromVec = view.root.position.clone();
+            view.root.position.set(px, z, pz);
+            view.path = [];
+            view.pathIndex = 0;
+            view.segDur = 0;
+            this.fx?.teleport(fromVec, new THREE.Vector3(px, z, pz), 0x9f8fff);
+          }
+          break;
+        }
+        case 'move': {
+          const view = this.unitViews.get(ev.unitId);
+          const st = this.lastState;
+          if (view && st) {
+            const cells = ev.path && ev.path.length > 0 ? ev.path : [{ x: ev.toX, y: ev.toY }];
+            const pts = cells.map((c) => this.cellWorld(st, c.x, c.y, view.flying));
+            this.enqueuePath(view, pts, now);
+          }
+          break;
+        }
+        case 'summon': {
+          const st = this.lastState;
+          const u = st?.units.find((x) => x.id === ev.unitId);
+          if (st && u) {
+            const pos = this.cellWorld(st, u.x, u.y, u.flying);
+            this.fx?.summonCircle(pos.clone().add(new THREE.Vector3(0, 0.05, 0)), 0xffe070);
+            this.pendingSpawn.set(ev.unitId, now);
+          }
+          break;
+        }
+        case 'turn':
+          break;
+      }
+    }
+  }
+
+  /** Small impact sparks at a unit (melee hit, damage, death). */
+  private spawnHitFx(unitId: number, color: number, big = false): void {
+    const st = this.lastState;
+    const fx = this.fx;
+    if (!st || !fx) return;
+    const pos = this.unitWorld(st, unitId);
+    if (!pos) return;
+    const center = pos.clone().add(new THREE.Vector3(0, 0.55, 0));
+    fx.burst(center, color, {
+      count: big ? 16 : 8,
+      speed: big ? 2.0 : 1.4,
+      life: big ? 650 : 430,
+      size: big ? 0.45 : 0.32,
+      color2: 0xffffff,
+    });
+    if (big) fx.flash(center, color, 1.8, 320);
+  }
+
+  // -------------------------------------------------------------------------
+  // Main render
+  // -------------------------------------------------------------------------
+
+  render(state: GameState, opts: RenderOptions): void {
+    if (!this.scene || !this.camera || !this.renderer) return;
+    this.lastState = state;
+    this.lastOpts = opts;
+    const now = performance.now();
+
+    // Consume gameplay events for animations (single consumer).
+    if (state.events.length > 0) {
+      this.handleEvents(state.events);
+      state.events.length = 0;
+    }
+
+    const w = state.width;
+    const h = state.height;
+    if (w !== this.mapW || h !== this.mapH) {
+      this.mapW = w;
+      this.mapH = h;
+      this.applySize();
+    } else if (this.userZoom > 1.2) {
+      this.updateCamera();
+    }
+    const offX = (w - 1) / 2;
+    const offZ = (h - 1) / 2;
+
+    const player = state.currentPlayer;
+    const visible = visibleTiles(state, player);
+    const eye = state.magicEye && state.magicEye.player === player ? state.magicEye : null;
+    const isVisible = (x: number, y: number): boolean => {
+      if (visible.has(y * w + x)) return true;
+      if (eye) {
+        const D = distance(w, h, eye.x, eye.y, x, y);
+        if (D <= eye.range) return true;
+      }
+      return false;
+    };
+
+    // --- Terrain tiles + fog ------------------------------------------------
+    const counters = new Map<TerrainId, number>();
+    const tileIds = new Map<TerrainId, number[]>();
+    for (const id of TERRAIN_IDS) {
+      counters.set(id, 0);
+      tileIds.set(id, []);
+    }
+    const fogIds: number[] = [];
+    const portal = state.portal && state.portal.active ? state.portal : null;
+    // Terrain cells drawn as a low ground tile with a 3D model on top.
+    const decorCells: { index: number; kind: 'forest' | 'cauldron' | 'door' | 'fire' }[] = [];
+    const GROUND_OVERRIDE: Partial<Record<TerrainId, TerrainId>> = { forest: 'grass', cauldron: 'floor', door: 'floor', portal: 'floor' };
+    // Terrain hidden under a fire field (restored when the fire dies out).
+    const fireBase = new Map<number, TerrainId>();
+    for (const f of state.fires) {
+      if (f.base && f.base !== 'fire' && f.base !== 'blob') fireBase.set(f.y * w + f.x, f.base);
+    }
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const index = y * w + x;
+        const wx = x - offX;
+        const wz = y - offZ;
+        if (!isVisible(x, y)) {
+          const n = fogIds.length;
+          this.tmpPos.set(wx, 0.03, wz);
+          this.tmpScale.set(1, 0.06, 1);
+          this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+          this.fogMesh?.setMatrixAt(n, this.tmpMatrix);
+          fogIds.push(index);
+          continue;
+        }
+        const isPortal = !!portal && portal.x === x && portal.y === y;
+        const trueId: TerrainId = isPortal ? 'portal' : state.terrain[index];
+        if (trueId === 'forest' || trueId === 'cauldron' || trueId === 'door' || trueId === 'fire') {
+          decorCells.push({ index, kind: trueId });
+        }
+        // Fire shows the scorched base ground under the flames instead of a
+        // textured fire box.
+        const id: TerrainId =
+          trueId === 'fire' ? fireBase.get(index) ?? 'floor' : GROUND_OVERRIDE[trueId] ?? trueId;
+        const elev = Math.max(0.06, TERRAIN[id].elevation);
+        const n = counters.get(id)!;
+        const mesh = this.tileMeshes.get(id)!;
+        this.tmpPos.set(wx, elev / 2, wz);
+        this.tmpScale.set(1, elev, 1);
+        this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+        mesh.setMatrixAt(n, this.tmpMatrix);
+        tileIds.get(id)!.push(index);
+        counters.set(id, n + 1);
+      }
+    }
+    for (const id of TERRAIN_IDS) {
+      const mesh = this.tileMeshes.get(id)!;
+      mesh.count = counters.get(id)!;
+      mesh.userData.tileIds = tileIds.get(id)!;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.boundingSphere = null;
+    }
+    if (this.fogMesh) {
+      this.fogMesh.count = fogIds.length;
+      this.fogMesh.userData.tileIds = fogIds;
+      this.fogMesh.instanceMatrix.needsUpdate = true;
+      this.fogMesh.boundingSphere = null;
+    }
+
+    // --- Scenery models on terrain cells (trees in forests, cauldrons) -----
+    this.renderDecor(state, offX, offZ, decorCells);
+
+    // --- Portal: rune circle + standing arch with a swirling vortex -------
+    if (portal && this.glowTexture) {
+      if (!this.portalView) {
+        this.portalView = createPortal(this.glowTexture);
+        this.scene.add(this.portalView.group);
+      }
+      const floorElev = Math.max(0.06, TERRAIN.floor.elevation);
+      this.portalView.group.visible = true;
+      this.portalView.group.position.set(portal.x - offX, floorElev, portal.y - offZ);
+    } else if (this.portalView) {
+      this.portalView.group.visible = false;
+    }
+
+    // --- Reachable tiles highlight -----------------------------------------
+    let reachCount = 0;
+    if (this.reachMesh && opts.reachable) {
+      for (const node of opts.reachable.values()) {
+        const tile = state.terrain[node.y * w + node.x];
+        const elev = Math.max(0.06, TERRAIN[tile].elevation) + 0.05;
+        this.tmpPos.set(node.x - offX, elev, node.y - offZ);
+        this.tmpScale.set(1, 1, 1);
+        this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+        this.reachMesh.setMatrixAt(reachCount++, this.tmpMatrix);
+      }
+    }
+    if (this.reachMesh) {
+      this.reachMesh.count = reachCount;
+      this.reachMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // --- Spell range highlight ---------------------------------------------
+    const selected = state.units.find((u) => u.id === opts.selectedUnitId && u.alive);
+    let rangeCount = 0;
+    if (this.rangeMesh && opts.pendingSpell && selected) {
+      const spell = SPELLS[opts.pendingSpell];
+      const idx = SPELL_IDS.indexOf(opts.pendingSpell);
+      const level = selected.spellLevels?.[idx] ?? 0;
+      if (spell && level > 0) {
+        const range = spellRange(spell, level);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const D = distance(w, h, selected.x, selected.y, x, y);
+            if (D <= range && D > 0) {
+              const tile = state.terrain[y * w + x];
+              const elev = Math.max(0.06, TERRAIN[tile].elevation) + 0.045;
+              this.tmpPos.set(x - offX, elev, y - offZ);
+              this.tmpScale.set(1, 1, 1);
+              this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+              this.rangeMesh.setMatrixAt(rangeCount++, this.tmpMatrix);
+            }
+          }
+        }
+      }
+    }
+    if (this.rangeMesh) {
+      this.rangeMesh.count = rangeCount;
+      this.rangeMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // --- Items on the map ---------------------------------------------------
+    let itemCursor = 0;
+    for (const it of state.droppedItems) {
+      if (it.x === undefined || it.y === undefined || !isVisible(it.x, it.y)) continue;
+      const def = ITEMS[it.defId];
+      if (!def) continue;
+      const artKey = itemArtKey(def);
+      const isPotion = def.id === 'potion' || it.defId === 'potion';
+      const modelDef = itemModelFor(it.defId, isPotion);
+      const modelAsset = modelDef ? modelLibrary.get(modelDef.asset) : null;
+      const wantedKey = modelDef && modelAsset
+        ? `model:${modelDef.asset}:${modelDef.scale ?? 1}`
+        : `sprite:${artKey}`;
+      let iv = this.itemViews[itemCursor];
+      if (iv && iv.key !== wantedKey) {
+        this.disposeItemView(iv);
+        this.itemViews[itemCursor] = undefined;
+        iv = undefined;
+      }
+      if (!iv) {
+        iv = this.createItemView(wantedKey, it.defId, artKey, modelDef, modelAsset);
+        this.itemViews[itemCursor] = iv;
+      }
+      const elev = Math.max(0.06, TERRAIN[state.terrain[it.y * w + it.x]].elevation);
+      iv.root.visible = true;
+      iv.baseY = elev + 0.02;
+      iv.root.position.set(it.x - offX, iv.baseY + 0.03, it.y - offZ);
+      itemCursor++;
+    }
+    for (let i = itemCursor; i < this.itemViews.length; i++) {
+      const iv = this.itemViews[i];
+      if (iv) iv.root.visible = false;
+    }
+
+    // --- Units --------------------------------------------------------------
+    this.camera.updateMatrixWorld();
+    this.cameraRight.setFromMatrixColumn(this.camera.matrixWorld, 0).normalize();
+
+    let ringCursor = 0;
+    const addRing = (x: number, y: number, z: number, color: number, opacity = 0.9, unitId?: number): void => {
+      let ring = this.rings[ringCursor];
+      if (!ring) {
+        const mat = new THREE.MeshBasicMaterial({
+          color,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+        });
+        ring = new THREE.Mesh(this.ringGeo!, mat);
+        ring.renderOrder = 4;
+        this.scene!.add(ring);
+        this.rings.push(ring);
+      }
+      ring.visible = true;
+      ring.position.set(x, y, z);
+      ring.userData.unitId = unitId;
+      const mat = ring.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(color);
+      mat.opacity = opacity;
+      ringCursor++;
+    };
+
+    const active = new Set<number>();
+    for (const u of state.units) {
+      if (!u.alive) continue;
+      const own = u.owner === player;
+      const inEye = !!eye && distance(w, h, eye.x, eye.y, u.x, u.y) <= eye.range;
+      if (!own) {
+        const inSight = visible.has(u.y * w + u.x);
+        if (!inEye && (!inSight || u.invisible)) continue;
+      }
+      active.add(u.id);
+
+      const desiredKey = `${u.kind}:${u.defId}`;
+      let view = this.unitViews.get(u.id);
+      if (view) {
+        // Upgrade/downgrade between sprite and model once assets arrive.
+        const unitModel = UNIT_MODELS[u.kind === 'wizard' ? 'wizard' : u.defId];
+        const modelReady = !!unitModel && !!modelLibrary.get(unitModel.asset);
+        const wantKind = modelReady ? 'model' : 'sprite';
+        if (view.key !== desiredKey || view.kind !== wantKind) {
+          this.disposeView(view);
+          this.unitViews.delete(u.id);
+          view = undefined;
+        }
+      }
+      const tile = state.terrain[u.y * w + u.x];
+      const groundElev = Math.max(0.06, TERRAIN[tile].elevation);
+      const wx = u.x - offX;
+      const wz = u.y - offZ;
+      const y = groundElev + (u.flying ? 1.0 : 0);
+      if (!view) {
+        view = this.createView(u) ?? undefined;
+        if (!view) continue;
+        // Start at the current position without sliding in.
+        view.root.position.set(wx, y, wz);
+        view.flying = u.flying;
+      }
+      const pendingSpawn = this.pendingSpawn.get(u.id);
+      if (pendingSpawn !== undefined) {
+        view.spawnAt = pendingSpawn;
+        this.pendingSpawn.delete(u.id);
+      }
+
+      // Visibility: dying units keep playing their death animation.
+      if (view.dyingUntil > 0) {
+        view.barsVisible = false;
+        continue;
+      }
+      view.root.visible = true;
+      view.barsVisible = true;
+      view.flying = u.flying;
+
+      // State position sync: move events animate the unit along its path; if
+      // the state changed without a move event (take-off, landing, teleport
+      // fallback, a test that edits positions directly), animate or snap here.
+      const walking = view.pathIndex < view.path.length;
+      const rootPos = view.root.position;
+      const dx = wx - rootPos.x;
+      const dy = y - rootPos.y;
+      const dz = wz - rootPos.z;
+      const off = Math.hypot(dx, dy, dz);
+      if (!walking && off > 0.002) {
+        const distXZ = Math.hypot(dx, dz);
+        if (distXZ > 1.5) {
+          // Long jumps (teleport without an event) happen instantly.
+          rootPos.set(wx, y, wz);
+        } else {
+          const target = new THREE.Vector3(wx, y, wz);
+          view.path = [target];
+          view.pathIndex = 0;
+          this.startSegment(view, now);
+        }
+      }
+
+      const color = ownerColor(state, u.owner);
+      if (view.kind === 'model') {
+        const tint = blendTowardWhite(color, 0.45);
+        if (view.tint !== tint) {
+          view.tint = tint;
+          for (const mat of view.materials) mat.color.setHex(tint);
+        }
+      } else if (view.sprite) {
+        const mat = view.sprite.material as THREE.SpriteMaterial;
+        mat.color.setHex(color);
+        mat.opacity = u.invisible ? 0.45 : 1;
+      }
+
+      const heldItem = u.itemInUse >= 0 ? u.items[u.itemInUse] : undefined;
+      view.badgeDefId = heldItem ? heldItem.defId : null;
+      // Name label texture is rebuilt only when the name or owner colour changes.
+      const nameKey = `${u.name}|${color}`;
+      if (view.nameKey !== nameKey) {
+        view.nameKey = nameKey;
+        const label = makeNameLabel(u.name, color);
+        const tex = new THREE.CanvasTexture(label.canvas);
+        tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const mat = view.nameSprite.material as THREE.SpriteMaterial;
+        if (mat.map && mat.map !== this.whiteTexture) mat.map.dispose();
+        mat.map = tex;
+        mat.needsUpdate = true;
+        view.nameSprite.scale.set(0.34 * (label.width / label.height), 0.34, 1);
+      }
+      view.healthRatio = Math.max(0, Math.min(1, u.con / u.maxCon));
+      const ratio = view.healthRatio;
+      (view.barFg.material as THREE.SpriteMaterial).color.setHex(
+        ratio > 0.5 ? 0x50e010 : ratio > 0.25 ? 0xffe850 : 0xff4030,
+      );
+      view.barFg.scale.set(0.9 * ratio, 0.09, 1);
+
+      // Selection / engaged rings at the unit's feet.
+      if (u.id === opts.selectedUnitId) {
+        addRing(wx, groundElev + 0.08, wz, 0xffffff, 0.95, u.id);
+      } else if (u.engaged) {
+        addRing(wx, groundElev + 0.08, wz, 0xff4030, 0.85, u.id);
+      }
+    }
+
+    for (let i = ringCursor; i < this.rings.length; i++) {
+      this.rings[i].visible = false;
+      this.rings[i].userData.unitId = undefined;
+    }
+    for (const [id, view] of this.unitViews) {
+      if (active.has(id)) continue;
+      if (view.dyingUntil > 0 && now <= view.dyingUntil) continue;
+      view.root.visible = false;
+      view.barsVisible = false;
+      view.barBg.visible = false;
+      view.barFg.visible = false;
+      if (view.itemBadge) view.itemBadge.visible = false;
+      view.nameSprite.visible = false;
+    }
+  }
+
+  zoomBy(factor: number): void {
+    this.userZoom = Math.min(6, Math.max(0.6, this.userZoom * factor));
+    this.applySize();
+  }
+
+  pick(clientX: number, clientY: number): { x: number; y: number } | null {
+    if (!this.renderer || !this.camera) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+    const pickables: THREE.Object3D[] = [];
+    for (const mesh of this.tileMeshes.values()) {
+      if (mesh.count > 0) pickables.push(mesh);
+    }
+    if (this.fogMesh && this.fogMesh.count > 0) pickables.push(this.fogMesh);
+    const hits = this.raycaster.intersectObjects(pickables, false);
+    for (const hit of hits) {
+      const ids = hit.object.userData.tileIds as number[] | undefined;
+      if (ids && hit.instanceId !== undefined && hit.instanceId < ids.length) {
+        const index = ids[hit.instanceId];
+        if (index !== undefined) {
+          return { x: index % this.mapW, y: Math.floor(index / this.mapW) };
+        }
+      }
+    }
+    return null;
+  }
+
+  cellToClient(x: number, y: number): { x: number; y: number } | null {
+    if (!this.renderer || !this.camera) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const wx = x - (this.mapW - 1) / 2;
+    const wz = y - (this.mapH - 1) / 2;
+    const elev = Math.max(0.06, TERRAIN[this.lastTerrainAt(x, y)]?.elevation ?? 0.1);
+    const v = new THREE.Vector3(wx, elev, wz).project(this.camera);
+    return {
+      x: rect.left + (v.x * 0.5 + 0.5) * rect.width,
+      y: rect.top + (-v.y * 0.5 + 0.5) * rect.height,
+    };
+  }
+
+  private lastTerrainAt(x: number, y: number): TerrainId {
+    if (!this.lastState) return 'grass';
+    const idx = y * this.lastState.width + x;
+    return this.lastState.terrain[idx] ?? 'grass';
+  }
+
+  private disposeView(view: UnitView): void {
+    if (this.scene) {
+      this.scene.remove(view.root, view.barBg, view.barFg, view.nameSprite);
+      if (view.itemBadge) this.scene.remove(view.itemBadge);
+    }
+    view.mixer?.stopAllAction();
+    // Geometry is shared between clones of one asset — never dispose it here.
+    for (const mat of view.materials) mat.dispose();
+    if (view.sprite) {
+      (view.sprite.material as THREE.SpriteMaterial).dispose();
+    }
+    (view.barBg.material as THREE.SpriteMaterial).dispose();
+    (view.barFg.material as THREE.SpriteMaterial).dispose();
+    view.itemBadge?.material.dispose();
+    const nameMat = view.nameSprite.material as THREE.SpriteMaterial;
+    if (nameMat.map && nameMat.map !== this.whiteTexture) nameMat.map.dispose();
+    nameMat.dispose();
+  }
+
+  destroy(): void {
+    this.unsubscribeModels?.();
+    this.unsubscribeModels = null;
+    this.hdCancel?.();
+    this.hdCancel = null;
+    this.fx?.clear();
+    this.fx = null;
+    this.glowTexture?.dispose();
+    this.glowTexture = null;
+    this.pendingSpawn.clear();
+    this.lastState = null;
+    this.lastOpts = null;
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    window.removeEventListener('resize', this.onWindowResize);
+    if (this.host && this.wheelHandler) this.host.removeEventListener('wheel', this.wheelHandler);
+    this.wheelHandler = null;
+    for (const view of this.unitViews.values()) this.disposeView(view);
+    this.unitViews.clear();
+    if (this.renderer) {
+      this.renderer.setAnimationLoop(null);
+      this.renderer.dispose();
+      this.renderer.domElement.remove();
+      this.renderer = null;
+    }
+    for (const tex of this.texCache.values()) tex.dispose();
+    this.texCache.clear();
+    this.whiteTexture?.dispose();
+    this.whiteTexture = null;
+    if (this.scene) {
+      for (const inst of this.decorInstances.values()) {
+        this.scene.remove(inst.mesh);
+      }
+      for (const view of this.cauldronViews.values()) {
+        this.scene.remove(view.group);
+        view.dispose();
+      }
+      for (const group of this.doorViews.values()) {
+        this.scene.remove(group);
+      }
+      for (const view of this.fireViews.values()) {
+        this.scene.remove(view.group);
+        view.dispose();
+      }
+      if (this.portalView) {
+        this.scene.remove(this.portalView.group);
+        this.portalView.dispose();
+        this.portalView = null;
+      }
+    }
+    this.decorInstances.clear();
+    this.cauldronViews.clear();
+    this.doorViews.clear();
+    this.fireViews.clear();
+    this.scene = null;
+    this.camera = null;
+    this.tileMeshes.clear();
+    this.fogMesh = null;
+    this.reachMesh = null;
+    this.rangeMesh = null;
+    this.ringGeo = null;
+    this.clearItemViews();
+    this.rings = [];
+  }
+}
+
+/** Snap a view's rotation to its target facing immediately (for attacks). */
+function snapFacing(view: UnitView): void {
+  view.facing = view.targetFacing;
+  view.root.rotation.y = view.facing;
+}

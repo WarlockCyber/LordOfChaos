@@ -1,0 +1,9 @@
+spider.glb — "spider_all_motions.glb" from
+"Free 3D Game Animations: 40 Humanoid Motions + 6 Creatures (BVH, GLB, CC0)"
+by Jaehyun Cho (GameShipKit, https://gameshipkit.com)
+
+Source: https://github.com/johnisking/free-3d-game-animations
+License: CC0 1.0 Universal (public domain dedication)
+http://creativecommons.org/publicdomain/zero/1.0/
+
+Clips: idle-loop, walk-loop, run-loop, attack, jump.

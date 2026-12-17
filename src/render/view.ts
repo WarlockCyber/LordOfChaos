@@ -1,0 +1,30 @@
+import type { GameState } from '../core/types';
+
+export interface RenderOptions {
+  selectedUnitId: number | null;
+  reachable?: Map<number, { x: number; y: number; cost: number }>;
+  pendingSpell?: string | null;
+  /** Show unit names above visible units (held Alt key). */
+  showNames?: boolean;
+}
+
+export interface CellPoint {
+  x: number;
+  y: number;
+  /** Client coordinates (viewport pixels) for cellToClient. */
+  clientX?: number;
+  clientY?: number;
+}
+
+/** Common interface for map views (flat Pixi renderer, 3D isometric renderer). */
+export interface GameView {
+  init(host: HTMLElement): Promise<void>;
+  render(state: GameState, opts: RenderOptions): void;
+  /** Convert a pointer position (clientX/clientY) to a map cell. */
+  pick(clientX: number, clientY: number): { x: number; y: number } | null;
+  /** Convert a map cell to viewport client coordinates. */
+  cellToClient(x: number, y: number): { x: number; y: number } | null;
+  /** Optional zoom control (used by the 3D view). */
+  zoomBy?(factor: number): void;
+  destroy(): void;
+}

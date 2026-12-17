@@ -1,0 +1,910 @@
+{
+  "generatedBy": "scripts/export-hd-landing-assets.py",
+  "source": "Dungeon Crawl Stone Soup tiles (github.com/crawl/tiles, CC0 1.0)",
+  "license": "CC0 1.0 Universal",
+  "sections": {
+    "tiles": [
+      {
+        "id": "grass",
+        "name": "Трава",
+        "files": {
+          "32": "tiles/topdown/grass-32.png",
+          "64": "tiles/topdown/grass-64.png",
+          "128": "tiles/topdown/grass-128.png",
+          "256": "tiles/topdown/grass-256.png"
+        },
+        "ink": {}
+      },
+      {
+        "id": "tall_grass",
+        "name": "Высокая трава",
+        "files": {
+          "32": "tiles/topdown/tall_grass-32.png",
+          "64": "tiles/topdown/tall_grass-64.png",
+          "128": "tiles/topdown/tall_grass-128.png",
+          "256": "tiles/topdown/tall_grass-256.png"
+        },
+        "ink": {}
+      },
+      {
+        "id": "forest",
+        "name": "Лес",
+        "files": {
+          "32": "tiles/topdown/forest-32.png",
+          "64": "tiles/topdown/forest-64.png",
+          "128": "tiles/topdown/forest-128.png",
+          "256": "tiles/topdown/forest-256.png"
+        },
+        "ink": {
+          "32": "tiles/ink/forest-32.png",
+          "64": "tiles/ink/forest-64.png",
+          "128": "tiles/ink/forest-128.png",
+          "256": "tiles/ink/forest-256.png"
+        }
+      },
+      {
+        "id": "swamp",
+        "name": "Болото",
+        "files": {
+          "32": "tiles/topdown/swamp-32.png",
+          "64": "tiles/topdown/swamp-64.png",
+          "128": "tiles/topdown/swamp-128.png",
+          "256": "tiles/topdown/swamp-256.png"
+        },
+        "ink": {}
+      },
+      {
+        "id": "water",
+        "name": "Вода",
+        "files": {
+          "32": "tiles/topdown/water-32.png",
+          "64": "tiles/topdown/water-64.png",
+          "128": "tiles/topdown/water-128.png",
+          "256": "tiles/topdown/water-256.png"
+        },
+        "ink": {}
+      },
+      {
+        "id": "road",
+        "name": "Дорога",
+        "files": {
+          "32": "tiles/topdown/road-32.png",
+          "64": "tiles/topdown/road-64.png",
+          "128": "tiles/topdown/road-128.png",
+          "256": "tiles/topdown/road-256.png"
+        },
+        "ink": {}
+      },
+      {
+        "id": "floor",
+        "name": "Пол",
+        "files": {
+          "32": "tiles/topdown/floor-32.png",
+          "64": "tiles/topdown/floor-64.png",
+          "128": "tiles/topdown/floor-128.png",
+          "256": "tiles/topdown/floor-256.png"
+        },
+        "ink": {}
+      },
+      {
+        "id": "wall",
+        "name": "Стена",
+        "files": {
+          "32": "tiles/topdown/wall-32.png",
+          "64": "tiles/topdown/wall-64.png",
+          "128": "tiles/topdown/wall-128.png",
+          "256": "tiles/topdown/wall-256.png"
+        },
+        "ink": {}
+      },
+      {
+        "id": "door",
+        "name": "Дверь",
+        "files": {
+          "32": "tiles/topdown/door-32.png",
+          "64": "tiles/topdown/door-64.png",
+          "128": "tiles/topdown/door-128.png",
+          "256": "tiles/topdown/door-256.png"
+        },
+        "ink": {}
+      },
+      {
+        "id": "rock",
+        "name": "Скала",
+        "files": {
+          "32": "tiles/topdown/rock-32.png",
+          "64": "tiles/topdown/rock-64.png",
+          "128": "tiles/topdown/rock-128.png",
+          "256": "tiles/topdown/rock-256.png"
+        },
+        "ink": {
+          "32": "tiles/ink/rock-32.png",
+          "64": "tiles/ink/rock-64.png",
+          "128": "tiles/ink/rock-128.png",
+          "256": "tiles/ink/rock-256.png"
+        }
+      },
+      {
+        "id": "bridge",
+        "name": "Мост",
+        "files": {
+          "32": "tiles/topdown/bridge-32.png",
+          "64": "tiles/topdown/bridge-64.png",
+          "128": "tiles/topdown/bridge-128.png",
+          "256": "tiles/topdown/bridge-256.png"
+        },
+        "ink": {}
+      },
+      {
+        "id": "vine",
+        "name": "Лозы",
+        "files": {
+          "32": "tiles/topdown/vine-32.png",
+          "64": "tiles/topdown/vine-64.png",
+          "128": "tiles/topdown/vine-128.png",
+          "256": "tiles/topdown/vine-256.png"
+        },
+        "ink": {
+          "32": "tiles/ink/vine-32.png",
+          "64": "tiles/ink/vine-64.png",
+          "128": "tiles/ink/vine-128.png",
+          "256": "tiles/ink/vine-256.png"
+        }
+      },
+      {
+        "id": "fire",
+        "name": "Огонь",
+        "files": {
+          "32": "tiles/topdown/fire-32.png",
+          "64": "tiles/topdown/fire-64.png",
+          "128": "tiles/topdown/fire-128.png",
+          "256": "tiles/topdown/fire-256.png"
+        },
+        "ink": {
+          "32": "tiles/ink/fire-32.png",
+          "64": "tiles/ink/fire-64.png",
+          "128": "tiles/ink/fire-128.png",
+          "256": "tiles/ink/fire-256.png"
+        }
+      },
+      {
+        "id": "blob",
+        "name": "Слизь",
+        "files": {
+          "32": "tiles/topdown/blob-32.png",
+          "64": "tiles/topdown/blob-64.png",
+          "128": "tiles/topdown/blob-128.png",
+          "256": "tiles/topdown/blob-256.png"
+        },
+        "ink": {}
+      },
+      {
+        "id": "cauldron",
+        "name": "Котёл",
+        "files": {
+          "32": "tiles/topdown/cauldron-32.png",
+          "64": "tiles/topdown/cauldron-64.png",
+          "128": "tiles/topdown/cauldron-128.png",
+          "256": "tiles/topdown/cauldron-256.png"
+        },
+        "ink": {
+          "32": "tiles/ink/cauldron-32.png",
+          "64": "tiles/ink/cauldron-64.png",
+          "128": "tiles/ink/cauldron-128.png",
+          "256": "tiles/ink/cauldron-256.png"
+        }
+      },
+      {
+        "id": "portal",
+        "name": "Портал",
+        "files": {
+          "32": "tiles/topdown/portal-32.png",
+          "64": "tiles/topdown/portal-64.png",
+          "128": "tiles/topdown/portal-128.png",
+          "256": "tiles/topdown/portal-256.png"
+        },
+        "ink": {
+          "32": "tiles/ink/portal-32.png",
+          "64": "tiles/ink/portal-64.png",
+          "128": "tiles/ink/portal-128.png",
+          "256": "tiles/ink/portal-256.png"
+        }
+      }
+    ],
+    "variants": [
+      {
+        "id": "grass-1",
+        "name": "Трава (вариант 1)",
+        "file": "variants/grass-1-128.png"
+      },
+      {
+        "id": "grass-2",
+        "name": "Трава (вариант 2)",
+        "file": "variants/grass-2-128.png"
+      },
+      {
+        "id": "grass-flowers-blue",
+        "name": "Трава с синими цветами",
+        "file": "variants/grass-flowers-blue-128.png"
+      },
+      {
+        "id": "grass-flowers-blue-2",
+        "name": "Трава с синими цветами 2",
+        "file": "variants/grass-flowers-blue-2-128.png"
+      },
+      {
+        "id": "grass-flowers-red",
+        "name": "Трава с красными цветами",
+        "file": "variants/grass-flowers-red-128.png"
+      },
+      {
+        "id": "grass-flowers-yellow-2",
+        "name": "Трава с жёлтыми цветами 2",
+        "file": "variants/grass-flowers-yellow-2-128.png"
+      },
+      {
+        "id": "grass-dirt",
+        "name": "Трава с землёй",
+        "file": "variants/grass-dirt-128.png"
+      },
+      {
+        "id": "grass-edge",
+        "name": "Край травы / земля",
+        "file": "variants/grass-edge-128.png"
+      },
+      {
+        "id": "swamp-1",
+        "name": "Болото (вариант)",
+        "file": "variants/swamp-1-128.png"
+      },
+      {
+        "id": "bog",
+        "name": "Топь",
+        "file": "variants/bog-128.png"
+      },
+      {
+        "id": "dirt",
+        "name": "Земля",
+        "file": "variants/dirt-128.png"
+      },
+      {
+        "id": "cobble-2",
+        "name": "Брусчатка 2",
+        "file": "variants/cobble-2-128.png"
+      },
+      {
+        "id": "shallow-water",
+        "name": "Мелководье",
+        "file": "variants/shallow-water-128.png"
+      },
+      {
+        "id": "deep-water-2",
+        "name": "Глубокая вода 2",
+        "file": "variants/deep-water-2-128.png"
+      },
+      {
+        "id": "brick-brown-1",
+        "name": "Кирпичная стена 1",
+        "file": "variants/brick-brown-1-128.png"
+      },
+      {
+        "id": "brick-brown-2",
+        "name": "Кирпичная стена 2",
+        "file": "variants/brick-brown-2-128.png"
+      },
+      {
+        "id": "brick-brown-3",
+        "name": "Кирпичная стена 3",
+        "file": "variants/brick-brown-3-128.png"
+      },
+      {
+        "id": "brick-vines-1",
+        "name": "Стена в плюще 1",
+        "file": "variants/brick-vines-1-128.png"
+      },
+      {
+        "id": "brick-vines-2",
+        "name": "Стена в плюще 2",
+        "file": "variants/brick-vines-2-128.png"
+      },
+      {
+        "id": "brick-vines-3",
+        "name": "Стена в плюще 3",
+        "file": "variants/brick-vines-3-128.png"
+      },
+      {
+        "id": "brick-vines-4",
+        "name": "Стена в плюще 4",
+        "file": "variants/brick-vines-4-128.png"
+      },
+      {
+        "id": "brick-gray",
+        "name": "Серая кирпичная стена",
+        "file": "variants/brick-gray-128.png"
+      },
+      {
+        "id": "brick-gray-1",
+        "name": "Серая кирпичная стена 1",
+        "file": "variants/brick-gray-1-128.png"
+      },
+      {
+        "id": "stone-dark",
+        "name": "Тёмный камень",
+        "file": "variants/stone-dark-128.png"
+      },
+      {
+        "id": "stone-dark-1",
+        "name": "Тёмный камень 1",
+        "file": "variants/stone-dark-1-128.png"
+      },
+      {
+        "id": "stone-gray",
+        "name": "Серый камень",
+        "file": "variants/stone-gray-128.png"
+      },
+      {
+        "id": "stone-brown",
+        "name": "Коричневый камень",
+        "file": "variants/stone-brown-128.png"
+      },
+      {
+        "id": "marble-wall",
+        "name": "Мраморная стена",
+        "file": "variants/marble-wall-128.png"
+      },
+      {
+        "id": "marble-wall-2",
+        "name": "Мраморная стена 2",
+        "file": "variants/marble-wall-2-128.png"
+      },
+      {
+        "id": "sandstone-wall",
+        "name": "Песчаниковая стена",
+        "file": "variants/sandstone-wall-128.png"
+      },
+      {
+        "id": "church-stone",
+        "name": "Храмовый камень",
+        "file": "variants/church-stone-128.png"
+      },
+      {
+        "id": "crystal-blue",
+        "name": "Кристальная стена (синяя)",
+        "file": "variants/crystal-blue-128.png"
+      },
+      {
+        "id": "crystal-brown",
+        "name": "Кристальная стена (коричневая)",
+        "file": "variants/crystal-brown-128.png"
+      },
+      {
+        "id": "door-open",
+        "name": "Открытая дверь",
+        "file": "variants/door-open-128.png"
+      },
+      {
+        "id": "door-runed",
+        "name": "Дверь с рунами",
+        "file": "variants/door-runed-128.png"
+      },
+      {
+        "id": "door-sealed",
+        "name": "Закрытая решётка",
+        "file": "variants/door-sealed-128.png"
+      },
+      {
+        "id": "marble-floor",
+        "name": "Мраморный пол",
+        "file": "variants/marble-floor-128.png"
+      },
+      {
+        "id": "white-marble",
+        "name": "Белый мрамор",
+        "file": "variants/white-marble-128.png"
+      },
+      {
+        "id": "limestone",
+        "name": "Известняк",
+        "file": "variants/limestone-128.png"
+      },
+      {
+        "id": "moss",
+        "name": "Мох",
+        "file": "variants/moss-128.png"
+      },
+      {
+        "id": "mud",
+        "name": "Грязь",
+        "file": "variants/mud-128.png"
+      },
+      {
+        "id": "ice",
+        "name": "Лёд",
+        "file": "variants/ice-128.png"
+      },
+      {
+        "id": "sand",
+        "name": "Песок",
+        "file": "variants/sand-128.png"
+      },
+      {
+        "id": "pebble",
+        "name": "Галька",
+        "file": "variants/pebble-128.png"
+      },
+      {
+        "id": "tomb",
+        "name": "Склеп",
+        "file": "variants/tomb-128.png"
+      },
+      {
+        "id": "lair",
+        "name": "Логово",
+        "file": "variants/lair-128.png"
+      },
+      {
+        "id": "orc-floor",
+        "name": "Пол орков",
+        "file": "variants/orc-floor-128.png"
+      },
+      {
+        "id": "crypt",
+        "name": "Крипта",
+        "file": "variants/crypt-128.png"
+      },
+      {
+        "id": "sandstone-floor",
+        "name": "Песчаниковые плиты",
+        "file": "variants/sandstone-floor-128.png"
+      },
+      {
+        "id": "tree-yellow-1",
+        "name": "Дерево (жёлтое) 1",
+        "file": "variants/tree-yellow-1-128.png"
+      },
+      {
+        "id": "tree-yellow-2",
+        "name": "Дерево (жёлтое) 2",
+        "file": "variants/tree-yellow-2-128.png"
+      },
+      {
+        "id": "tree-red-1",
+        "name": "Дерево (красное) 1",
+        "file": "variants/tree-red-1-128.png"
+      },
+      {
+        "id": "tree-red-2",
+        "name": "Дерево (красное) 2",
+        "file": "variants/tree-red-2-128.png"
+      },
+      {
+        "id": "bush-2",
+        "name": "Куст 1",
+        "file": "variants/bush-2-128.png"
+      },
+      {
+        "id": "bush-3",
+        "name": "Куст 2",
+        "file": "variants/bush-3-128.png"
+      },
+      {
+        "id": "bush-4",
+        "name": "Куст 3",
+        "file": "variants/bush-4-128.png"
+      }
+    ],
+    "objects": [
+      {
+        "id": "fountain-blue",
+        "name": "Источник (синий)",
+        "file": "objects/fountain-blue-128.png"
+      },
+      {
+        "id": "fountain-blue-2",
+        "name": "Источник (синий) 2",
+        "file": "objects/fountain-blue-2-128.png"
+      },
+      {
+        "id": "fountain-sparkling",
+        "name": "Источник (искрящийся)",
+        "file": "objects/fountain-sparkling-128.png"
+      },
+      {
+        "id": "fountain-dry",
+        "name": "Источник (сухой)",
+        "file": "objects/fountain-dry-128.png"
+      },
+      {
+        "id": "portal-swirl",
+        "name": "Портал (водоворот)",
+        "file": "objects/portal-swirl-128.png"
+      },
+      {
+        "id": "portal-starry",
+        "name": "Портал (звёздный)",
+        "file": "objects/portal-starry-128.png"
+      },
+      {
+        "id": "portal-zig",
+        "name": "Портал (зиггурат)",
+        "file": "objects/portal-zig-128.png"
+      },
+      {
+        "id": "portal-bazaar",
+        "name": "Портал (базар)",
+        "file": "objects/portal-bazaar-128.png"
+      },
+      {
+        "id": "portal-lab",
+        "name": "Портал (лаборатория)",
+        "file": "objects/portal-lab-128.png"
+      },
+      {
+        "id": "portal-ossuary",
+        "name": "Портал (усыпальница)",
+        "file": "objects/portal-ossuary-128.png"
+      },
+      {
+        "id": "statue-dragon",
+        "name": "Статуя дракона",
+        "file": "objects/statue-dragon-128.png"
+      },
+      {
+        "id": "statue-dwarf",
+        "name": "Статуя гнома",
+        "file": "objects/statue-dwarf-128.png"
+      },
+      {
+        "id": "statue-angel",
+        "name": "Статуя ангела",
+        "file": "objects/statue-angel-128.png"
+      },
+      {
+        "id": "statue-archer",
+        "name": "Статуя лучника",
+        "file": "objects/statue-archer-128.png"
+      },
+      {
+        "id": "statue-centaur",
+        "name": "Статуя кентавра",
+        "file": "objects/statue-centaur-128.png"
+      },
+      {
+        "id": "statue-cat",
+        "name": "Статуя кота",
+        "file": "objects/statue-cat-128.png"
+      },
+      {
+        "id": "golden-statue-1",
+        "name": "Золотая статуя 1",
+        "file": "objects/golden-statue-1-128.png"
+      },
+      {
+        "id": "golden-statue-2",
+        "name": "Золотая статуя 2",
+        "file": "objects/golden-statue-2-128.png"
+      },
+      {
+        "id": "rock-boulder",
+        "name": "Валун",
+        "file": "objects/rock-boulder-128.png"
+      },
+      {
+        "id": "rock-0",
+        "name": "Валун 2",
+        "file": "objects/rock-0-128.png"
+      },
+      {
+        "id": "cobalt-rock-1",
+        "name": "Кобальтовая руда 1",
+        "file": "objects/cobalt-rock-1-128.png"
+      },
+      {
+        "id": "cobalt-rock-2",
+        "name": "Кобальтовая руда 2",
+        "file": "objects/cobalt-rock-2-128.png"
+      },
+      {
+        "id": "altar-base",
+        "name": "Алтарь",
+        "file": "objects/altar-base-128.png"
+      },
+      {
+        "id": "pedestal",
+        "name": "Пьедестал",
+        "file": "objects/pedestal-128.png"
+      },
+      {
+        "id": "pedestal-full",
+        "name": "Пьедестал с плиткой",
+        "file": "objects/pedestal-full-128.png"
+      },
+      {
+        "id": "flame-0",
+        "name": "Пламя 0",
+        "file": "objects/flame-0-128.png"
+      },
+      {
+        "id": "flame-1",
+        "name": "Пламя 1",
+        "file": "objects/flame-1-128.png"
+      },
+      {
+        "id": "flame-2",
+        "name": "Пламя 2",
+        "file": "objects/flame-2-128.png"
+      },
+      {
+        "id": "lava",
+        "name": "Лава",
+        "file": "objects/lava-128.png"
+      },
+      {
+        "id": "orb",
+        "name": "Сфера",
+        "file": "objects/orb-128.png"
+      },
+      {
+        "id": "orb-2",
+        "name": "Сфера 2",
+        "file": "objects/orb-2-128.png"
+      },
+      {
+        "id": "slime-0",
+        "name": "Слизь 0",
+        "file": "objects/slime-0-128.png"
+      },
+      {
+        "id": "slime-1",
+        "name": "Слизь 1",
+        "file": "objects/slime-1-128.png"
+      },
+      {
+        "id": "slime-2",
+        "name": "Слизь 2",
+        "file": "objects/slime-2-128.png"
+      },
+      {
+        "id": "slime-3",
+        "name": "Слизь 3",
+        "file": "objects/slime-3-128.png"
+      },
+      {
+        "id": "slime-4",
+        "name": "Слизь 4",
+        "file": "objects/slime-4-128.png"
+      },
+      {
+        "id": "slime-5",
+        "name": "Слизь 5",
+        "file": "objects/slime-5-128.png"
+      },
+      {
+        "id": "slime-6",
+        "name": "Слизь 6",
+        "file": "objects/slime-6-128.png"
+      },
+      {
+        "id": "slime-7",
+        "name": "Слизь 7",
+        "file": "objects/slime-7-128.png"
+      }
+    ],
+    "items": [
+      {
+        "id": "treasure-gold",
+        "name": "Золото",
+        "files": {
+          "64": "items/treasure-gold-64.png",
+          "128": "items/treasure-gold-128.png"
+        }
+      },
+      {
+        "id": "treasure-gold-2",
+        "name": "Золото (кучка)",
+        "files": {
+          "64": "items/treasure-gold-2-64.png",
+          "128": "items/treasure-gold-2-128.png"
+        }
+      },
+      {
+        "id": "treasure-orb",
+        "name": "Сфера",
+        "files": {
+          "64": "items/treasure-orb-64.png",
+          "128": "items/treasure-orb-128.png"
+        }
+      },
+      {
+        "id": "weapon-sword",
+        "name": "Меч",
+        "files": {
+          "64": "items/weapon-sword-64.png",
+          "128": "items/weapon-sword-128.png"
+        }
+      },
+      {
+        "id": "weapon-dagger",
+        "name": "Кинжал",
+        "files": {
+          "64": "items/weapon-dagger-64.png",
+          "128": "items/weapon-dagger-128.png"
+        }
+      },
+      {
+        "id": "weapon-axe",
+        "name": "Топор",
+        "files": {
+          "64": "items/weapon-axe-64.png",
+          "128": "items/weapon-axe-128.png"
+        }
+      },
+      {
+        "id": "weapon-halberd",
+        "name": "Алебарда",
+        "files": {
+          "64": "items/weapon-halberd-64.png",
+          "128": "items/weapon-halberd-128.png"
+        }
+      },
+      {
+        "id": "weapon-bow",
+        "name": "Лук",
+        "files": {
+          "64": "items/weapon-bow-64.png",
+          "128": "items/weapon-bow-128.png"
+        }
+      },
+      {
+        "id": "shield-buckler",
+        "name": "Круглый щит",
+        "files": {
+          "64": "items/shield-buckler-64.png",
+          "128": "items/shield-buckler-128.png"
+        }
+      },
+      {
+        "id": "shield-large",
+        "name": "Большой щит",
+        "files": {
+          "64": "items/shield-large-64.png",
+          "128": "items/shield-large-128.png"
+        }
+      },
+      {
+        "id": "potion-red",
+        "name": "Зелье (красное)",
+        "files": {
+          "64": "items/potion-red-64.png",
+          "128": "items/potion-red-128.png"
+        }
+      },
+      {
+        "id": "potion-blue",
+        "name": "Зелье (синее)",
+        "files": {
+          "64": "items/potion-blue-64.png",
+          "128": "items/potion-blue-128.png"
+        }
+      },
+      {
+        "id": "food-apple",
+        "name": "Яблоко",
+        "files": {
+          "64": "items/food-apple-64.png",
+          "128": "items/food-apple-128.png"
+        }
+      },
+      {
+        "id": "food-bread",
+        "name": "Хлеб",
+        "files": {
+          "64": "items/food-bread-64.png",
+          "128": "items/food-bread-128.png"
+        }
+      },
+      {
+        "id": "book-blue",
+        "name": "Книга",
+        "files": {
+          "64": "items/book-blue-64.png",
+          "128": "items/book-blue-128.png"
+        }
+      },
+      {
+        "id": "scroll",
+        "name": "Свиток",
+        "files": {
+          "64": "items/scroll-64.png",
+          "128": "items/scroll-128.png"
+        }
+      }
+    ],
+    "patterns": [
+      {
+        "id": "grass",
+        "name": "Трава",
+        "file": "patterns/grass-256.png"
+      },
+      {
+        "id": "tall-grass",
+        "name": "Высокая трава",
+        "file": "patterns/tall-grass-256.png"
+      },
+      {
+        "id": "wall-brick",
+        "name": "Кирпичная стена",
+        "file": "patterns/wall-brick-256.png"
+      },
+      {
+        "id": "wall-gray",
+        "name": "Серая стена",
+        "file": "patterns/wall-gray-256.png"
+      },
+      {
+        "id": "wall-stone-dark",
+        "name": "Тёмный камень",
+        "file": "patterns/wall-stone-dark-256.png"
+      },
+      {
+        "id": "wall-vines",
+        "name": "Стена в плюще",
+        "file": "patterns/wall-vines-256.png"
+      },
+      {
+        "id": "floor-cobble",
+        "name": "Брусчатка",
+        "file": "patterns/floor-cobble-256.png"
+      },
+      {
+        "id": "floor-marble",
+        "name": "Мраморный пол",
+        "file": "patterns/floor-marble-256.png"
+      },
+      {
+        "id": "floor-white-marble",
+        "name": "Белый мрамор",
+        "file": "patterns/floor-white-marble-256.png"
+      },
+      {
+        "id": "water",
+        "name": "Глубокая вода",
+        "file": "patterns/water-256.png"
+      },
+      {
+        "id": "dirt",
+        "name": "Земля",
+        "file": "patterns/dirt-256.png"
+      },
+      {
+        "id": "swamp",
+        "name": "Болото",
+        "file": "patterns/swamp-256.png"
+      },
+      {
+        "id": "moss",
+        "name": "Мох",
+        "file": "patterns/moss-256.png"
+      },
+      {
+        "id": "slime",
+        "name": "Слизь",
+        "file": "patterns/slime-256.png"
+      },
+      {
+        "id": "lava",
+        "name": "Лава",
+        "file": "patterns/lava-256.png"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "scene-hd",
+        "name": "HD-сцена 1280×896",
+        "file": "scenes/scene-hd-1280.png",
+        "width": 1280,
+        "height": 896
+      }
+    ]
+  }
+}

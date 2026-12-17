@@ -1,0 +1,299 @@
+import { describe, expect, it } from 'vitest';
+import { createGame, endTurn, moveUnit, mountUnit, dismountUnit, useItem, castSpell, aiTakeTurn, startPlayerTurn } from '../src/core/state';
+import { CREATURES } from '../src/core/creatures';
+import { SPELL_IDS } from '../src/core/spells';
+import type { GameState, Unit } from '../src/core/types';
+import {
+  createCampaign,
+  finishCampaignScenario,
+  parseCampaign,
+  serializeCampaign,
+  scenarioReward,
+  nextCampaignScenario,
+} from '../src/core/campaign';
+import { designBudget, designRemaining, raiseStat, canRaiseStat, presetDesign } from '../src/core/designer';
+import { createEmptyMap, setCell, validateMapRows, textToMap, mapToText, scenarioFromRows, EDITOR_BRUSHES } from '../src/core/mapEditor';
+import { createReplay, runReplay, createRecorder, recordAndApply, stateFingerprint } from '../src/core/replay';
+
+function spawn(s: GameState, defId: string, owner: number, x: number, y: number): Unit {
+  const def = CREATURES[defId];
+  const u: Unit = {
+    id: s.nextUnitId++,
+    kind: 'creature',
+    defId,
+    name: def.name,
+    owner,
+    x,
+    y,
+    apGround: def.apGround,
+    apFly: def.apFly,
+    stamina: def.stamina,
+    maxStamina: def.stamina,
+    con: def.constitution,
+    maxCon: def.constitution,
+    combat: def.combat,
+    defence: def.defence,
+    mr: def.mr,
+    carry: def.carry,
+    potionFactor: def.potionFactor,
+    vp: def.vp,
+    flags: [...def.flags],
+    flying: false,
+    ap: def.apGround,
+    wounds: 0,
+    potionType: 0,
+    potionTurns: 0,
+    tempCombat: 0,
+    tempDefence: 0,
+    alive: true,
+    shieldTurns: 0,
+    shieldBonus: 0,
+    invisible: def.id === 'pixie',
+    engaged: false,
+    items: [],
+    itemInUse: -1,
+    spent: 0,
+    riding: null,
+    riderId: null,
+  };
+  s.units.push(u);
+  return u;
+}
+
+function clear(s: GameState, x0: number, y0: number, x1: number, y1: number): void {
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) s.terrain[y * s.width + x] = 'grass';
+}
+
+describe('campaign progression', () => {
+  it('awards XP, grows the designer budget and advances to the next scenario', () => {
+    const c = createCampaign(presetDesign(), 1000);
+    expect(designBudget(c.design)).toBe(600);
+    expect(nextCampaignScenario(c)).toBe('many_coloured_land');
+
+    const s = createGame('many_coloured_land', 5, { players: 1 });
+    s.phase = 'gameOver';
+    s.players[0].score = 30;
+    s.players[0].exited = true;
+    s.turn = 12;
+    const reward = scenarioReward(s);
+    expect(reward.xpGain).toBe(50 + 30 + 50);
+
+    const outcome = finishCampaignScenario(c, s);
+    expect(outcome.firstTime).toBe(true);
+    expect(outcome.reward.xpGain).toBe(130);
+    expect(c.completed).toEqual(['many_coloured_land']);
+    expect(designBudget(c.design)).toBe(730);
+    // The remaining XP grows by the award.
+    expect(designRemaining(c.design)).toBe(designRemaining(presetDesign()) + 130);
+    expect(nextCampaignScenario(c)).toBe('slayers_dungeon');
+    expect(c.results[0].scenarioId).toBe('many_coloured_land');
+
+    // Replaying the same scenario does not award XP twice.
+    const again = finishCampaignScenario(c, s);
+    expect(again.firstTime).toBe(false);
+    expect(designBudget(c.design)).toBe(730);
+
+    // The extra budget lets the wizard keep investing XP in the designer.
+    const d = c.design;
+    const remainingBefore = designRemaining(d);
+    expect(remainingBefore).toBeGreaterThan(0);
+    expect(canRaiseStat(d, 'combat')).toBe(true);
+    expect(raiseStat(d, 'combat')).toBe(true);
+    expect(designRemaining(d)).toBeLessThan(remainingBefore);
+  });
+
+  it('raises stats beyond the default budget after campaign XP', () => {
+    const c = createCampaign(presetDesign());
+    c.design.budget = 5000;
+    const before = c.design.stats.combat;
+    expect(raiseStat(c.design, 'combat')).toBe(true);
+    expect(c.design.stats.combat).toBe(before + 1);
+    expect(designBudget(c.design)).toBe(5000);
+  });
+
+  it('round-trips a campaign and rejects corrupted data', () => {
+    const c = createCampaign(presetDesign(), 42);
+    const s = createGame('many_coloured_land', 5, { players: 1 });
+    s.phase = 'gameOver';
+    s.players[0].score = 10;
+    finishCampaignScenario(c, s);
+    const text = serializeCampaign(c);
+    const parsed = parseCampaign(text);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.campaign.completed).toEqual(['many_coloured_land']);
+      expect(designBudget(parsed.campaign.design)).toBe(660);
+      expect(parsed.campaign.totalScore).toBe(10);
+    }
+    expect(parseCampaign('nope').ok).toBe(false);
+    expect(parseCampaign(JSON.stringify({ version: 99 })).ok).toBe(false);
+    const bad = JSON.parse(text);
+    bad.design.spellLevels = [1, 2];
+    expect(parseCampaign(JSON.stringify(bad)).ok).toBe(false);
+  });
+});
+
+describe('mounts', () => {
+  it('mounts an adjacent friendly mount and moves together', () => {
+    const s = createGame('many_coloured_land', 1, { players: 2 });
+    clear(s, 5, 5, 15, 15);
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    w.x = 10;
+    w.y = 10;
+    w.ap = 34;
+    const unicorn = spawn(s, 'unicorn', 1, 11, 10);
+    const res = mountUnit(s, w.id, unicorn.id);
+    expect(res.ok).toBe(true);
+    expect(w.riding).toBe(unicorn.id);
+    expect(unicorn.riderId).toBe(w.id);
+    expect(w.x).toBe(11);
+    expect(w.y).toBe(10);
+    expect(w.ap).toBe(30);
+    // Moving the rider moves the mount too and uses the shared path.
+    const move = moveUnit(s, w.id, 13, 10);
+    expect(move.ok).toBe(true);
+    expect(unicorn.x).toBe(13);
+    expect(unicorn.y).toBe(10);
+    // Dismount to an adjacent cell frees both.
+    const dismount = dismountUnit(s, w.id);
+    expect(dismount.ok).toBe(true);
+    expect(w.riding).toBeNull();
+    expect(unicorn.riderId).toBeNull();
+    expect(Math.abs(w.x - unicorn.x) <= 1 && Math.abs(w.y - unicorn.y) <= 1).toBe(true);
+  });
+
+  it('rejects mounting a non-mount or a distant creature', () => {
+    const s = createGame('many_coloured_land', 1, { players: 2 });
+    clear(s, 5, 5, 15, 15);
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    w.x = 10;
+    w.y = 10;
+    const goblin = spawn(s, 'goblin', 1, 11, 10);
+    const farUnicorn = spawn(s, 'unicorn', 1, 14, 10);
+    expect(mountUnit(s, w.id, goblin.id).ok).toBe(false);
+    expect(mountUnit(s, w.id, farUnicorn.id).ok).toBe(false);
+    expect(w.riding).toBeNull();
+  });
+});
+
+describe('cauldron, key and chest', () => {
+  it('chest opens with a key and turns into loot', () => {
+    const s = createGame('many_coloured_land', 1, { players: 2 });
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    w.ap = 34;
+    w.items = [{ defId: 'chest' }, { defId: 'key' }];
+    const noKey = { ...w.items[0] };
+    // Without a key (only chest in hand) it fails.
+    w.items = [noKey];
+    expect(useItem(s, w.id, 0).ok).toBe(false);
+    w.items = [noKey, { defId: 'key' }];
+    const res = useItem(s, w.id, 0);
+    expect(res.ok).toBe(true);
+    expect(w.items.some((it) => it.defId === 'chest' || it.defId === 'key')).toBe(false);
+    expect(w.items.some((it) => it.defId === 'gold')).toBe(true);
+    expect(w.items.some((it) => it.defId === 'gems')).toBe(true);
+  });
+
+  it('dragon summon still requires the cauldron tile', () => {
+    const s = createGame('many_coloured_land', 1, { players: 2 });
+    const w = s.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    w.mana = 80;
+    w.ap = 34;
+    w.spellLevels![SPELL_IDS.indexOf('gold_dragon')] = 1;
+    expect(castSpell(s, w.id, 'gold_dragon').ok).toBe(false);
+    s.terrain[w.y * s.width + w.x] = 'cauldron';
+    expect(castSpell(s, w.id, 'gold_dragon').ok).toBe(true);
+  });
+});
+
+describe('map editor', () => {
+  it('creates, edits, validates and serialises 36×36 maps', () => {
+    let rows = createEmptyMap('g');
+    expect(validateMapRows(rows).ok).toBe(true);
+    const edited = setCell(rows, 5, 7, '#');
+    expect(edited[7][5]).toBe('#');
+    expect(rows[7][5]).toBe('g');
+    const text = mapToText(edited);
+    const back = textToMap(text);
+    expect(back.ok).toBe(true);
+    if (back.ok) expect(back.rows[7][5]).toBe('#');
+    expect(setCell(rows, 0, 0, 'Z')[0][0]).toBe('g');
+    const bad = [...rows];
+    bad[0] = 'short';
+    expect(validateMapRows(bad).ok).toBe(false);
+    expect(EDITOR_BRUSHES.length).toBe(16);
+  });
+
+  it('builds a playable custom scenario with reachable starts and portals', () => {
+    const rows = createEmptyMap('g');
+    const sc = scenarioFromRows(rows, 'Тест');
+    expect(sc.width).toBe(36);
+    expect(sc.startPositions.length).toBe(4);
+    expect(sc.portals.length).toBe(4);
+    const s = createGame('custom', 3, { players: 1, customScenario: sc });
+    expect(s.scenarioId).toBe('custom');
+    expect(s.customScenario?.name).toBe('Тест');
+    expect(s.units.some((u) => u.kind === 'wizard')).toBe(true);
+    // Portal appears using the custom scenario timing.
+    endTurn(s);
+    expect(s.turn).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('replays', () => {
+  it('reproduces the same state from seed and action list', () => {
+    const a = createGame('many_coloured_land', 77, { players: 2 });
+    const rec = createRecorder();
+    const w = a.units.find((u) => u.kind === 'wizard' && u.owner === 1)!;
+    const r = recordAndApply(a, rec, { type: 'move', unitId: w.id, x: 9, y: 10 });
+    expect(r.ok).toBe(true);
+    recordAndApply(a, rec, { type: 'cast', unitId: w.id, spellId: 'goblin' });
+    recordAndApply(a, rec, { type: 'endTurn' });
+    const replay = rec.toReplay('many_coloured_land', 77, 2);
+    const b = runReplay(replay);
+    expect(b.turn).toBe(a.turn);
+    expect(stateFingerprint(b)).toBe(stateFingerprint(a));
+    expect(replay.actions.length).toBe(3);
+  });
+
+  it('constructs replays deterministically', () => {
+    const replay = createReplay('slayers_dungeon', 9, 1, [{ type: 'endTurn' }]);
+    const s1 = runReplay(replay);
+    const s2 = runReplay(replay);
+    expect(stateFingerprint(s1)).toBe(stateFingerprint(s2));
+  });
+});
+
+describe('smarter AI', () => {
+  it('uses a healing potion when badly wounded', () => {
+    const s = createGame('many_coloured_land', 3, { players: 1 });
+    // End player's turn so the AI wizard acts.
+    endTurn(s);
+    const ai = s.units.find((u) => u.kind === 'wizard' && u.owner === 2)!;
+    ai.con = Math.floor(ai.maxCon / 4);
+    ai.wounds = 1;
+    ai.items = [{ defId: 'potion', potionType: 7, strength: 2 }];
+    ai.ap = 34;
+    aiTakeTurn(s);
+    // The AI turn ends and returns control to player 1; the potion was used.
+    expect(s.currentPlayer).toBe(1);
+    expect(ai.items.some((it) => it.potionType === 7)).toBe(false);
+  });
+
+  it('does not end its move on a burning cell', () => {
+    const s = createGame('many_coloured_land', 21, { players: 1 });
+    startPlayerTurn(s, 2);
+    const ai = s.units.find((u) => u.kind === 'wizard' && u.owner === 2)!;
+    // Burn every tile around the AI except its own cell.
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const x = (ai.x + dx + s.width) % s.width;
+        const y = (ai.y + dy + s.height) % s.height;
+        s.fires.push({ x, y, owner: 1, level: 1 });
+      }
+    }
+    aiTakeTurn(s);
+    expect(s.fires.some((f) => f.x === ai.x && f.y === ai.y)).toBe(false);
+  });
+});

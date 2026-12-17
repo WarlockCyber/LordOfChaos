@@ -1,0 +1,12 @@
+node_modules
+dist
+.DS_Store
+*.local
+.vite
+
+# оригинальные материалы игры — только локальный референс
+reference/
+
+# результаты e2e-скриншотов и локальное состояние инструментов
+screenshots/
+.codewhale/

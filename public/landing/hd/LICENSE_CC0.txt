@@ -1,0 +1,6 @@
+HD landing tiles: Dungeon Crawl Stone Soup tileset
+Source: https://github.com/crawl/tiles (releases/Nov-2015)
+License: CC0 1.0 Universal (public domain dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Only tiles released into CC0 by their artists are included.
