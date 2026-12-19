@@ -175,17 +175,18 @@ function mission6(): string[] {
 
 function mission7(): string[] {
   const m = new MB(36, 36, 'g');
-  // Monastery: cloister + library.
+  // Monastery: cloister + library. Two wings divided by a wall with a door;
+  // each wing is split into north/south rooms with its own door.
   m.room(8, 8, 28, 24);
+  m.rect(9, 9, 27, 23, '.');
   m.vline(18, 9, 23, '#');
-  m.hline(9, 17, 16, '#');
   m.set(18, 15, 'd');
-  m.set(18, 16, 'd');
+  m.hline(9, 17, 16, '#');
   m.set(12, 16, 'd');
+  m.hline(19, 27, 16, '#');
   m.set(24, 16, 'd');
-  m.rect(10, 10, 16, 22, '.');
-  m.rect(20, 10, 26, 22, '.');
-  m.set(18, 24, 'd');
+  // Entrance into the south-west room, clear of the divider wall.
+  m.set(15, 24, 'd');
   return m.rowsOut();
 }
 
@@ -203,8 +204,10 @@ function mission9(): string[] {
   m.rect(8, 8, 27, 27, '.');
   m.room(12, 10, 20, 18);
   m.set(16, 18, 'd');
-  m.room(17, 19, 24, 25);
-  m.set(20, 19, 'd');
+  // The lower room stands one row below the upper one so its door opens
+  // onto the courtyard instead of the upper room's wall.
+  m.room(17, 20, 24, 26);
+  m.set(20, 20, 'd');
   m.hline(4, 8, 17, 'r');
   return m.rowsOut();
 }
@@ -247,10 +250,14 @@ function mission12(): string[] {
   m.rect(10, 10, 25, 25, '.');
   m.rect(11, 11, 24, 24, '#');
   m.rect(13, 13, 22, 22, '.');
+  // Each ring is two cells thick: pierce both cells so the doorway never
+  // opens into the second wall layer.
   m.set(18, 30, 'd');
+  m.set(18, 29, 'd');
   m.set(18, 27, 'd');
-  m.set(18, 27, 'd');
+  m.set(18, 26, 'd');
   m.set(18, 24, 'd');
+  m.set(18, 23, 'd');
   return m.rowsOut();
 }
 
@@ -812,7 +819,7 @@ const rawMissions: MissionDef[] = [
     enemyName: 'Призраки предков',
     terrain: mission13(),
     start: { x: 14, y: 25 },
-    portals: [{ x: 18, y: 27 }],
+    portals: [{ x: 18, y: 26 }],
     portalBase: 34,
     portalRandom: 4,
     portalDuration: 12,
