@@ -55,6 +55,7 @@
   import { combatParts, defenceParts } from './core/combat';
   import { TERRAIN } from './core/terrain';
   import { cellOf } from './core/visibility';
+  import { statHelp, spellHelp, type HelpEntry } from './core/designerHelp';
   import {
     presetDesign,
     designRemaining,
@@ -72,6 +73,7 @@
     resetDesign,
     designBudget,
     type DesignState,
+    type StatRule,
   } from './core/designer';
   import {
     clearCampaign,
@@ -122,6 +124,8 @@
   let hostEl = $state<HTMLDivElement | undefined>(undefined);
   let design = $state<DesignState>(presetDesign());
   let showDesigner = $state(false);
+  // Which designer row the player clicked for help; null = modal closed.
+  let designerHelp = $state<{ kind: 'stat'; key: StatRule['key'] } | { kind: 'spell'; id: string } | null>(null);
   let showCauldron = $state(false);
   let cauldronMessage = $state('');
   // Campaign runs (persisted in localStorage): same wizard across scenarios.
@@ -152,6 +156,15 @@
         ? campaign.design
         : design,
   );
+  let designerHelpEntry = $derived.by<HelpEntry | null>(() => {
+    if (!designerHelp) return null;
+    if (designerHelp.kind === 'stat') {
+      return statHelp(designerHelp.key, activeDesign.stats[designerHelp.key]);
+    }
+    const idx = SPELL_IDS.indexOf(designerHelp.id);
+    const level = idx >= 0 ? (activeDesign.spellLevels[idx] ?? 0) : 0;
+    return spellHelp(designerHelp.id, level);
+  });
   let designerTargetLabel = $derived(
     designerTarget === 'story'
       ? 'сюжетная кампания'
@@ -333,6 +346,11 @@
     }
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (screen === 'menu' && designerHelp && e.key === 'Escape') {
+      e.preventDefault();
+      designerHelp = null;
+      return;
+    }
     if (screen === 'briefing') {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -1344,7 +1362,9 @@
           <div class="design-stats">
             {#each STAT_RULES as rule}
               <div class="design-row">
-                <span class="dlabel">{rule.label}</span>
+                <span class="dlabel">
+                  <button class="dhelp-label" title="Нажмите для справки" onclick={() => (designerHelp = { kind: 'stat', key: rule.key })}>{rule.label}</button>
+                </span>
                 <button onclick={() => designEdit(() => lowerStat(activeDesign, rule.key))} disabled={!canLowerStat(activeDesign, rule.key)}>−</button>
                 <b>{activeDesign.stats[rule.key]}</b>
                 <button onclick={() => designEdit(() => raiseStat(activeDesign, rule.key))} disabled={!canRaiseStat(activeDesign, rule.key)}>+</button>
@@ -1355,7 +1375,9 @@
           <div class="design-spells">
             {#each SPELL_IDS as id, i}
               <div class="design-row">
-                <span class="dlabel">{SPELLS[id].name}</span>
+                <span class="dlabel">
+                  <button class="dhelp-label" title="Нажмите для справки" onclick={() => (designerHelp = { kind: 'spell', id })}>{SPELLS[id].name}</button>
+                </span>
                 <button onclick={() => designEdit(() => lowerSpell(activeDesign, i))} disabled={!canLowerSpell(activeDesign, i)}>−</button>
                 <b>{activeDesign.spellLevels[i]}</b>
                 <button onclick={() => designEdit(() => raiseSpell(activeDesign, i))} disabled={!canRaiseSpell(activeDesign, i)}>+</button>
@@ -1375,6 +1397,36 @@
         </div>
       </section>
     </div>
+    {#if designerHelp && designerHelpEntry}
+      <div class="cauldron-overlay designer-help-overlay">
+        <button class="cauldron-backdrop" aria-label="Закрыть справку" onclick={() => (designerHelp = null)}></button>
+        <div class="cauldron-modal designer-help-modal" role="dialog" aria-modal="true" aria-label={designerHelpEntry.title}>
+          <div class="cauldron-head">
+            <div>
+              <h2>{designerHelpEntry.title}</h2>
+              <p class="cauldron-sub">{designerHelpEntry.kindLabel}</p>
+            </div>
+            <button class="cauldron-close" aria-label="Закрыть" onclick={() => (designerHelp = null)}>✕</button>
+          </div>
+          <p class="designer-help-summary">{designerHelpEntry.summary}</p>
+          {#if designerHelpEntry.facts.length > 0}
+            <dl class="designer-help-facts">
+              {#each designerHelpEntry.facts as fact}
+                <dt>{fact.label}</dt>
+                <dd>{fact.value}</dd>
+              {/each}
+            </dl>
+          {/if}
+          {#if designerHelpEntry.notes.length > 0}
+            <ul class="designer-help-notes">
+              {#each designerHelpEntry.notes as note}
+                <li>{note}</li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      </div>
+    {/if}
   </main>
 {:else if screen === 'briefing' && briefingMission && briefing}
   <main class="briefing-screen">
@@ -2061,7 +2113,14 @@
   .menu .designer-toggle:hover { background: rgba(90,45,10,.2); }
   .menu .design-stats, .menu .design-spells { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2px 22px; margin-top: 12px; }
   .menu .design-row { display: flex; align-items: center; gap: 6px; font-size: .82rem; padding: 2px 0; color: #33200e; border-bottom: 1px dotted rgba(90,55,20,.15); }
-  .menu .design-row .dlabel { flex: 1; }
+  .menu .design-row .dlabel { flex: 1; min-width: 0; }
+  .menu .design-row button.dhelp-label {
+    background: none; border: none; box-shadow: none; padding: 0;
+    color: inherit; font-family: inherit; font-size: inherit; text-align: left;
+    cursor: help; text-decoration: underline dotted rgba(90, 45, 10, .55);
+    text-underline-offset: 2px;
+  }
+  .menu .design-row button.dhelp-label:hover { color: #7a1f0c; background: none; text-decoration-color: #7a1f0c; }
   .menu .design-row b { min-width: 28px; text-align: center; color: #5a1e0a; }
   .menu .design-row .dcost { min-width: 52px; text-align: right; color: #7a5d36; font-size: .74rem; font-style: italic; }
   .menu .design-row button, .menu .reset-btn {
@@ -2272,6 +2331,13 @@
   .editor-text { width: 100%; box-sizing: border-box; margin-top: 8px; background: #14141f; color: #cfd4e6; border: 1px solid #2a2a44; border-radius: 6px; padding: 8px; font-family: ui-monospace, monospace; font-size: 0.72rem; }
   .map { touch-action: manipulation; }
   .cauldron-overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; }
+  .designer-help-modal { width: min(520px, 92vw); }
+  .designer-help-summary { margin: 0 0 12px; font-size: 0.92rem; line-height: 1.5; color: #efe3c4; }
+  .designer-help-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 12px; padding: 8px 10px; background: #1c1830; border: 1px solid #2f2850; border-radius: 8px; font-size: 0.82rem; }
+  .designer-help-facts dt { color: #9a94b8; }
+  .designer-help-facts dd { margin: 0; color: #ffe9a8; }
+  .designer-help-notes { margin: 0; padding-left: 18px; font-size: 0.82rem; line-height: 1.5; color: #cfc4e8; }
+  .designer-help-notes li { margin-bottom: 4px; }
   .cauldron-backdrop { position: absolute; inset: 0; background: rgba(4, 3, 10, 0.72); border: none; cursor: pointer; padding: 0; }
   .cauldron-modal { position: relative; width: min(560px, 92vw); max-height: 86vh; overflow-y: auto; background: linear-gradient(180deg, #1b1730 0%, #14111f 100%); border: 1px solid #6a4ab0; border-radius: 12px; box-shadow: 0 0 40px rgba(150, 80, 255, 0.35), 0 18px 50px rgba(0,0,0,0.7); padding: 16px 18px; color: #e6e6ee; }
   .cauldron-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; border-bottom: 1px solid #2c2548; padding-bottom: 10px; margin-bottom: 12px; }
