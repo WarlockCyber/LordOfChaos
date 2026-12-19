@@ -670,7 +670,8 @@ function checkBossPhase(state: GameState): void {
       const ny = boss.y + dy;
       if (!inBounds(state.width, state.height, nx, ny)) continue;
       if (unitAt(state, nx, ny)) continue;
-      if (TERRAIN[cellOf(state, nx, ny)].moveCost === 255) continue;
+      const tile = TERRAIN[cellOf(state, nx, ny)];
+      if (tile.moveCost === 255 || tile.id === 'water') continue;
       free.push({ x: nx, y: ny });
     }
   }
@@ -1107,6 +1108,9 @@ export function enterCost(unit: Unit, tileId: string, diagonal: boolean): number
     if (def.noFly) return null;
     return diagonal ? 6 : 4;
   }
+  // New rule: water is impassable on foot (and for water-native creatures
+  // too) — only flying units cross it while in flight.
+  if (def.id === 'water') return null;
   let cost = def.moveCost;
   const native =
     (hasFlag(unit.flags, 'wood') && def.wood) ||
@@ -1647,7 +1651,7 @@ export function dismountUnit(state: GameState, riderId: number): ActionResult {
       if (!inBounds(state.width, state.height, nx, ny)) continue;
       if (unitAt(state, nx, ny)) continue;
       const def = TERRAIN[cellOf(state, nx, ny)];
-      if (def.moveCost === 255) continue;
+      if (def.moveCost === 255 || def.id === 'water') continue;
       dest = { x: nx, y: ny };
     }
   }
@@ -1704,7 +1708,7 @@ export function land(state: GameState, unitId: number): ActionResult {
   if (!unit.flying) return fail('Не летит.');
   if (unit.engaged) return fail('Связан боем.');
   const def = TERRAIN[cellOf(state, unit.x, unit.y)];
-  if (def.noLand) return fail('Здесь нельзя приземлиться.');
+  if (def.noLand || def.id === 'water') return fail('Здесь нельзя приземлиться.');
   const other = state.units.find((u) => u.alive && u.id !== unit.id && u.x === unit.x && u.y === unit.y);
   if (other) return fail('Клетка занята другим существом.');
   unit.flying = false;
@@ -1727,7 +1731,7 @@ function freeNeighbors(state: GameState, x: number, y: number): { x: number; y: 
       if (!inBounds(state.width, state.height, nx, ny)) continue;
       if (unitAt(state, nx, ny)) continue;
       const def = TERRAIN[cellOf(state, nx, ny)];
-      if (def.moveCost === 255) continue;
+      if (def.moveCost === 255 || def.id === 'water') continue;
       out.push({ x: nx, y: ny });
     }
   }
@@ -1823,7 +1827,7 @@ export function castSpell(
       if (spellId === 'teleport') {
         const free = !unitAt(state, tx!, ty!);
         const def = TERRAIN[cellOf(state, tx!, ty!)];
-        if (!free || def.moveCost === 255) return fail('Там нельзя появиться.');
+        if (!free || def.moveCost === 255 || (def.id === 'water' && !caster.flying)) return fail('Там нельзя появиться.');
       }
       break;
     }
@@ -1932,6 +1936,8 @@ export function castSpell(
           if (dd > radius) continue;
           const def = TERRAIN[cellOf(state, nx, ny)];
           if (def.moveCost === 255 || def.id === 'water' || def.id === 'vine') continue;
+          // Flooding under a unit would trap a grounded unit in impassable water.
+          if (spellId === 'flood' && unitAt(state, nx, ny)) continue;
           const suscept = spellId === 'tangle_vine' ? def.vine : def.flood;
           if (suscept <= 0) continue;
           if (rollDice(state, 18 - 2 * level + 2 * dd) < suscept) {
@@ -2046,7 +2052,7 @@ export function castSpell(
         destY = Math.max(0, Math.min(state.height - 1, destY + rollDice(state, n) - Math.floor(n / 2)));
         const occupant = unitAt(state, destX, destY);
         const def = TERRAIN[cellOf(state, destX, destY)];
-        if (occupant || def.moveCost === 255) {
+        if (occupant || def.moveCost === 255 || (def.id === 'water' && !caster.flying)) {
           log(state, `${caster.name} телепортируется неточно — точка занята.`, 'spell');
           caster.ap = 0;
           break;

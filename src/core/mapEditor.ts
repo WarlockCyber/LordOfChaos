@@ -89,7 +89,7 @@ function pickCells(rows: string[], preferred: { x: number; y: number }[], count:
   const out: { x: number; y: number }[] = [];
   const passable = (x: number, y: number): boolean => {
     const id = TERRAIN_CHARS[rows[y]?.[x] ?? ' '];
-    return !!id && TERRAIN[id].moveCost < 255 && id !== 'portal' && id !== 'cauldron';
+    return !!id && TERRAIN[id].moveCost < 255 && id !== 'water' && id !== 'portal' && id !== 'cauldron';
   };
   const taken = new Set<string>();
   for (const p of preferred) {

@@ -559,11 +559,11 @@ describe('story missions framework', () => {
     expect(validateMissions()).toEqual([]);
   });
 
-  it('every mission door opens onto passable cells (no door into a wall)', () => {
+  it('every mission door opens onto passable cells (no door into a wall or water)', () => {
     const passable = (rows: string[], x: number, y: number): boolean => {
       if (x < 0 || y < 0 || x >= 36 || y >= 36) return false;
       const id = TERRAIN_CHARS[rows[y][x]];
-      return !!id && TERRAIN[id].moveCost < 255;
+      return !!id && TERRAIN[id].moveCost < 255 && id !== 'water';
     };
     for (const m of MISSIONS) {
       const rows = m.terrain;
@@ -578,11 +578,11 @@ describe('story missions framework', () => {
     }
   });
 
-  it('every mission spawn, item and portal is reachable from the start cell', () => {
+  it('every mission spawn, item and portal is reachable on foot without crossing water', () => {
     const passable = (rows: string[], x: number, y: number): boolean => {
       if (x < 0 || y < 0 || x >= 36 || y >= 36) return false;
       const id = TERRAIN_CHARS[rows[y][x]];
-      return !!id && TERRAIN[id].moveCost < 255;
+      return !!id && TERRAIN[id].moveCost < 255 && id !== 'water';
     };
     for (const m of MISSIONS) {
       const rows = m.terrain;

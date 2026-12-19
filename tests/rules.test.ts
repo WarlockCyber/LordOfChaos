@@ -11,6 +11,8 @@ import {
   applyPotion,
   endTurn,
   spreadFires,
+  fly,
+  land,
 } from '../src/core/state';
 import { SPELL_IDS } from '../src/core/spells';
 import { effectiveCombat, effectiveDefence, applyDamage } from '../src/core/combat';
@@ -104,20 +106,22 @@ describe('terrain and movement details', () => {
     expect(reach.get(4 * 36 + 15)?.cost).toBe(4);
   });
 
-  it('water is impassable for a crocodile? no: native water pays 4 AP', () => {
+  it('water is impassable on foot, even for water-native creatures', () => {
     const s = fresh();
     const croc = spawn(s, 'crocodile', 1, 14, 4);
     s.terrain[4 * 36 + 15] = 'water';
-    const reach = reachableTiles(s, croc);
-    expect(reach.get(4 * 36 + 15)?.cost).toBe(4);
+    const crocReach = reachableTiles(s, croc);
+    expect(crocReach.has(4 * 36 + 15)).toBe(false);
+    expect(moveUnit(s, croc.id, 15, 4).ok).toBe(false);
   });
 
-  it('water costs 12 AP for a non-water creature', () => {
+  it('grounded units cannot move onto water', () => {
     const s = fresh();
     const w = s.units.find((u) => u.owner === 1)!;
     s.terrain[4 * 36 + 15] = 'water';
     const reach = reachableTiles(s, w);
-    expect(reach.get(4 * 36 + 15)?.cost).toBe(12);
+    expect(reach.get(4 * 36 + 15)).toBeUndefined();
+    expect(moveUnit(s, w.id, 15, 4).ok).toBe(false);
   });
 
   it('flying creatures pay 4 AP regardless of terrain and can cross water', () => {
@@ -129,6 +133,32 @@ describe('terrain and movement details', () => {
     const reach = reachableTiles(s, bat);
     expect(reach.get(4 * 36 + 15)?.cost).toBe(4);
     expect(reach.get(4 * 36 + 16)?.cost).toBe(8);
+    expect(moveUnit(s, bat.id, 16, 4).ok).toBe(true);
+    expect(bat.x).toBe(16);
+  });
+
+  it('a grounded flyer must take off to cross water and cannot land on it', () => {
+    const s = fresh();
+    const bat = spawn(s, 'giant_bat', 1, 14, 6);
+    s.terrain[6 * 36 + 15] = 'water';
+    expect(reachableTiles(s, bat).has(6 * 36 + 15)).toBe(false);
+    expect(fly(s, bat.id).ok).toBe(true);
+    expect(bat.flying).toBe(true);
+    expect(moveUnit(s, bat.id, 15, 6).ok).toBe(true);
+    expect(bat.x).toBe(15);
+    const res = land(s, bat.id);
+    expect(res.ok).toBe(false);
+    expect(bat.flying).toBe(true);
+  });
+
+  it('teleport cannot strand a wizard on water', () => {
+    const s = fresh();
+    const w = s.units.find((u) => u.owner === 1)!;
+    s.terrain[4 * 36 + 18] = 'water';
+    w.spellLevels![SPELL_IDS.indexOf('teleport')] = 3;
+    const res = castSpell(s, w.id, 'teleport', 18, 4);
+    expect(res.ok).toBe(false);
+    expect(w.x).toBe(14);
   });
 
   it('cannot enter walls', () => {

@@ -45,16 +45,18 @@ function manyColouredLand(): string[] {
   const m = new MapBuilder(36, 36, 'g');
   // Swamp in the north-west.
   m.rect(2, 2, 8, 7, 's');
-  // Winding river with two bridges.
+  // Winding river with two bridges; each bridge spans the full two-cell
+  // river width (the river meanders, so its columns depend on Y).
   for (let y = 0; y < 36; y++) {
     const rx = 17 + Math.round(Math.sin(y / 4) * 1.5);
     m.set(rx, y, 'w');
     m.set(rx + 1, y, 'w');
   }
-  m.set(17, 8, 'b');
-  m.set(18, 8, 'b');
-  m.set(17, 27, 'b');
-  m.set(18, 27, 'b');
+  for (const y of [8, 27]) {
+    const rx = 17 + Math.round(Math.sin(y / 4) * 1.5);
+    m.set(rx, y, 'b');
+    m.set(rx + 1, y, 'b');
+  }
   // Woods.
   m.disc(29, 7, 4, 'f');
   m.disc(7, 28, 4, 'f');
@@ -108,9 +110,10 @@ function slayersDungeon(): string[] {
   m.set(18, 23, 'd');
   m.set(12, 17, 'd');
   m.set(23, 18, 'd');
-  // A flooded room and a vine patch for variety.
+  // A flooded room and a vine patch for variety. The vine patch sits in the
+  // corner of the bottom-right room so the start cell (28,28) stays free.
   m.rect(5, 5, 8, 8, 's');
-  m.rect(27, 27, 30, 30, 'v');
+  m.rect(29, 25, 31, 27, 'v');
   // Cauldrons and a treasure room inside the hall.
   m.set(15, 15, 'c');
   m.set(20, 20, 'c');
@@ -177,7 +180,7 @@ const scenarioList: ScenarioDef[] = [
       { x: 33, y: 3 },
       { x: 2, y: 33 },
       { x: 33, y: 33 },
-      { x: 17, y: 17 },
+      { x: 15, y: 17 },
     ],
     portalBase: 12,
     portalRandom: 4,
@@ -222,7 +225,7 @@ const scenarioList: ScenarioDef[] = [
     width: 36,
     height: 36,
     terrain: ragarilsDomain(),
-    portals: [{ x: 31, y: 4 }, { x: 2, y: 33 }, { x: 33, y: 33 }],
+    portals: [{ x: 31, y: 4 }, { x: 1, y: 33 }, { x: 34, y: 33 }],
     portalBase: 44,
     portalRandom: 8,
     portalDuration: 10,

@@ -85,9 +85,11 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   water: t('water', 'Вода', {
     elevation: 0.04,
     moveCost: 12,
+    // New rule: walking on water is impossible; only flying units cross it.
     color: 0x1a4fd0,
     accent: 0x0e3aa0,
     water: true,
+    noLand: true,
   }),
   road: t('road', 'Дорога', {
     elevation: 0.1,

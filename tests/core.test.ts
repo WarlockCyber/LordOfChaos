@@ -4,7 +4,8 @@ import { canSeeUnit, cellOf } from '../src/core/visibility';
 import { distance, inBounds } from '../src/core/map';
 import { SPELL_IDS, SPELLS, spellRange } from '../src/core/spells';
 import { CREATURES } from '../src/core/creatures';
-import { TERRAIN } from '../src/core/terrain';
+import { TERRAIN, TERRAIN_CHARS } from '../src/core/terrain';
+import { SCENARIOS } from '../src/core/scenarios';
 
 describe('core geometry', () => {
   it('computes the Gollop distance D = 2*max + min on a bounded square (no wrap-around)', () => {
@@ -49,6 +50,53 @@ describe('scenario creation', () => {
     const a = createGame('many_coloured_land', 7);
     const b = createGame('many_coloured_land', 7);
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  });
+
+  it('scenario portals and starts stand on land reachable without crossing water', () => {
+    const passable = (rows: string[], x: number, y: number): boolean => {
+      if (x < 0 || y < 0 || x >= 36 || y >= 36) return false;
+      const id = TERRAIN_CHARS[rows[y]?.[x] ?? ' '];
+      return !!id && TERRAIN[id].moveCost < 255 && id !== 'water';
+    };
+    const reachFrom = (rows: string[], sx: number, sy: number): Set<string> => {
+      const seen = new Set<string>([`${sx},${sy}`]);
+      const queue: [number, number][] = [[sx, sy]];
+      while (queue.length) {
+        const [x, y] = queue.shift()!;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = x + dx;
+            const ny = y + dy;
+            const key = `${nx},${ny}`;
+            if (seen.has(key) || !passable(rows, nx, ny)) continue;
+            seen.add(key);
+            queue.push([nx, ny]);
+          }
+        }
+      }
+      return seen;
+    };
+    for (const sc of SCENARIOS) {
+      for (const st of sc.startPositions) {
+        const id = TERRAIN_CHARS[sc.terrain[st.y][st.x]];
+        expect(id, `${sc.id}: start (${st.x},${st.y})`).not.toBe('water');
+        expect(passable(sc.terrain, st.x, st.y), `${sc.id}: start (${st.x},${st.y})`).toBe(true);
+      }
+      const reaches = sc.startPositions.map((st) => reachFrom(sc.terrain, st.x, st.y));
+      for (const portal of sc.portals) {
+        const id = TERRAIN_CHARS[sc.terrain[portal.y][portal.x]];
+        expect(id, `${sc.id}: portal (${portal.x},${portal.y}) on ${id}`).not.toBe('water');
+        expect(TERRAIN[id].moveCost, `${sc.id}: portal (${portal.x},${portal.y}) on ${id}`).toBeLessThan(255);
+        for (const seen of reaches) {
+          expect(seen.has(`${portal.x},${portal.y}`), `${sc.id}: portal (${portal.x},${portal.y}) unreachable without water`).toBe(true);
+        }
+      }
+      const s = createGame(sc.id, 1, { players: 1 });
+      for (const u of s.units) {
+        expect(s.terrain[u.y * s.width + u.x], `${sc.id}: unit ${u.defId} at (${u.x},${u.y}) on water`).not.toBe('water');
+      }
+    }
   });
 
   it('validates all three scenario maps', () => {
