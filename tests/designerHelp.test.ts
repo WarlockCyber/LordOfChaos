@@ -63,6 +63,22 @@ describe('wizard designer help', () => {
     }
   });
 
+  it('keeps creature names in sync with their summon spells and help titles', () => {
+    for (const id of SPELL_IDS) {
+      if (SPELLS[id].category !== 'summon' && SPELLS[id].category !== 'dragon') continue;
+      expect(CREATURES[id].name, id).toBe(SPELLS[id].name);
+      expect(creatureHelp(id).title, id).toBe(SPELLS[id].name);
+    }
+    expect(CREATURES.elephant.name).toBe('Буйвол');
+    expect(CREATURES.pegasus.name).toBe('Нетопырь');
+    expect(CREATURES.crocodile.name).toBe('Тиранозавр');
+    expect(CREATURES.centaur.name).toBe('Дикий конь');
+    expect(CREATURES.gryphon.name).toBe('Химера');
+    expect(CREATURES.lion.name).toBe('Кот-убийца');
+    expect(SPELLS.centaur.description).toBe('Призывает L диких коней.');
+    expect(SPELLS.lion.description).toBe('Призывает L котов-убийц.');
+  });
+
   it('spell humor matches creature humor for summon spells', () => {
     const goblin = spellHelp('goblin', 1);
     expect(goblin.humor).toBe(CREATURE_HELP.goblin.humor);
