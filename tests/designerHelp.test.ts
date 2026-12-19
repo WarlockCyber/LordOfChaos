@@ -75,8 +75,14 @@ describe('wizard designer help', () => {
     expect(CREATURES.centaur.name).toBe('Дикий конь');
     expect(CREATURES.gryphon.name).toBe('Химера');
     expect(CREATURES.lion.name).toBe('Кот-убийца');
+    expect(CREATURES.gold_dragon.name).toBe('Ктулху');
+    expect(CREATURES.green_dragon.name).toBe('Дракон-птенец');
+    expect(CREATURES.red_dragon.name).toBe('Дракон');
     expect(SPELLS.centaur.description).toBe('Призывает L диких коней.');
     expect(SPELLS.lion.description).toBe('Призывает L котов-убийц.');
+    expect(SPELLS.gold_dragon.description).toBe('Призывает L Ктулху (нужен котёл).');
+    expect(SPELLS.green_dragon.description).toBe('Призывает L драконов-птенцов (нужен котёл).');
+    expect(SPELLS.red_dragon.description).toBe('Призывает L драконов (нужен котёл).');
   });
 
   it('spell humor matches creature humor for summon spells', () => {
