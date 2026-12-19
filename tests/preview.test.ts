@@ -80,4 +80,15 @@ describe('spell preview mapping', () => {
       seen.set(model.asset, creature.id);
     }
   });
+
+  it('registers scenery models (rocks, stone wall, trees, door) that exist on disk', () => {
+    const modelFiles = new Set(
+      Object.keys(import.meta.glob('../public/models/**/*.{gltf,glb}')).map((p) => p.replace(/^.*\/public\//, '')),
+    );
+    for (const key of ['tree_a', 'tree_b', 'door_wall', 'rock_1', 'rock_2', 'rock_3', 'wall_stone']) {
+      const def = MODEL_ASSETS[key];
+      expect(def, key).toBeDefined();
+      expect(modelFiles.has(def.file), def.file).toBe(true);
+    }
+  });
 });

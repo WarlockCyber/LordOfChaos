@@ -199,6 +199,12 @@ const SCENERY_MODEL_DEFS: Record<string, ModelAssetDef> = {
   tree_a: { file: 'models/kaykit/nature/tree_single_A.gltf', height: 1.55, clips: {} },
   tree_b: { file: 'models/kaykit/nature/tree_single_B.gltf', height: 1.55, clips: {} },
   door_wall: { file: 'models/kaykit/dungeon/wall_doorway.glb', height: 1.5, clips: {} },
+  // Quaternius Nature Pack (CC0): rock obstacle variants.
+  rock_1: { file: 'models/pack/rock_1.glb', height: 1.05, clips: {} },
+  rock_2: { file: 'models/pack/rock_2.glb', height: 0.95, clips: {} },
+  rock_3: { file: 'models/pack/rock_3.glb', height: 1.0, clips: {} },
+  // Quaternius Modular Dungeon Pack (CC0): stone wall panel (long axis along Z).
+  wall_stone: { file: 'models/pack/stone_wall.glb', height: 1.45, clips: {} },
 };
 
 export const MODEL_ASSETS: Record<string, ModelAssetDef> = {

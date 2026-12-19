@@ -18,6 +18,135 @@ function rand(min: number, max: number): number {
   return min + Math.random() * (max - min);
 }
 
+interface BloodOpts {
+  count?: number;
+  /** Larger spray for killing blows. */
+  big?: boolean;
+  /** Horizontal direction the droplets are thrown towards (world XZ). */
+  dir?: THREE.Vector3;
+}
+
+interface SmokeOpts {
+  count?: number;
+  /** Larger cloud for killing blows. */
+  big?: boolean;
+  /** Ground level for the dark ring (feet of the unit). */
+  groundY?: number;
+}
+
+let dropTexture: THREE.CanvasTexture | null = null;
+let splatTexture: THREE.CanvasTexture | null = null;
+let smokeTexture: THREE.CanvasTexture | null = null;
+
+/** Teardrop-shaped blood droplet (white, tinted by the sprite material). */
+function getDropTexture(): THREE.CanvasTexture {
+  if (dropTexture) return dropTexture;
+  const size = 32;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    // Round belly with a tapered tail pointing up.
+    ctx.arc(16, 20, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(9.5, 16);
+    ctx.quadraticCurveTo(13, 8, 16, 2);
+    ctx.quadraticCurveTo(19, 8, 22.5, 16);
+    ctx.closePath();
+    ctx.fill();
+    // Small darker core for volume.
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath();
+    ctx.arc(18, 22, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  dropTexture = new THREE.CanvasTexture(canvas);
+  dropTexture.magFilter = THREE.LinearFilter;
+  dropTexture.minFilter = THREE.LinearFilter;
+  return dropTexture;
+}
+
+/** Irregular blood splat lying on the ground. */
+function getSplatTexture(): THREE.CanvasTexture {
+  if (splatTexture) return splatTexture;
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    const spikes = 11;
+    for (let i = 0; i <= spikes * 2; i++) {
+      const a = (i / (spikes * 2)) * Math.PI * 2;
+      const r = i % 2 === 0 ? 27 : 12 + (i * 7) % 9;
+      const x = 32 + Math.cos(a) * r;
+      const y = 32 + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    // Scattered satellite droplets.
+    for (let i = 0; i < 7; i++) {
+      const a = i * 0.9 + 0.4;
+      const d = 22 + (i % 3) * 4;
+      ctx.beginPath();
+      ctx.arc(32 + Math.cos(a) * d, 32 + Math.sin(a) * d, 2.2 + (i % 2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  splatTexture = new THREE.CanvasTexture(canvas);
+  splatTexture.magFilter = THREE.LinearFilter;
+  splatTexture.minFilter = THREE.LinearFilter;
+  return splatTexture;
+}
+
+/** Soft irregular cloud puff (white, tinted to black/charcoal by the material). */
+function getSmokeTexture(): THREE.CanvasTexture {
+  if (smokeTexture) return smokeTexture;
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.globalCompositeOperation = 'lighter';
+    const blobs: [number, number, number][] = [
+      [32, 34, 22],
+      [22, 28, 15],
+      [42, 27, 16],
+      [30, 20, 13],
+      [44, 40, 14],
+      [20, 42, 13],
+    ];
+    for (const [x, y, r] of blobs) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(255,255,255,0.75)');
+      g.addColorStop(0.55, 'rgba(255,255,255,0.32)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  smokeTexture = new THREE.CanvasTexture(canvas);
+  smokeTexture.magFilter = THREE.LinearFilter;
+  smokeTexture.minFilter = THREE.LinearFilter;
+  return smokeTexture;
+}
+
+const BLOOD_COLORS = [0xd82432, 0xb0141e, 0xef3b3b, 0x8e0c14];
+// Charcoal / dark violet-grey puffs: black enough to read as smoke, light
+// enough to stay visible on dark dungeon floors.
+const SMOKE_COLORS = [0x342e46, 0x262034, 0x423a58, 0x1a1626];
+
 interface ParticleOpts {
   count?: number;
   speed?: number;
@@ -395,6 +524,290 @@ export class Effects3D {
         this.items.splice(i, 1);
       }
     }
+  }
+
+  /**
+   * Blood spray from a living unit: droplets arc away from the hit point with
+   * gravity, burst on the ground with brief splats and a red impact flash.
+   */
+  blood(pos: THREE.Vector3, groundY: number, opts: BloodOpts = {}): void {
+    const count = opts.count ?? (opts.big ? 24 : 13);
+    let dir: THREE.Vector3 | null = opts.dir ? opts.dir.clone().setY(0) : null;
+    if (dir && dir.lengthSq() < 1e-4) dir = null;
+    if (dir) dir.normalize();
+    const tex = getDropTexture();
+    const start = performance.now();
+    const gravity = -9.2;
+
+    interface Drop {
+      sp: THREE.Sprite;
+      mat: THREE.SpriteMaterial;
+      vel: THREE.Vector3;
+      size: number;
+      landed: boolean;
+      landAt: number;
+    }
+    const drops: Drop[] = [];
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: tex,
+        color: BLOOD_COLORS[i % BLOOD_COLORS.length],
+        transparent: true,
+        depthWrite: false,
+        opacity: 0,
+      });
+      const sp = new THREE.Sprite(mat);
+      const size = (opts.big ? 0.17 : 0.125) * rand(0.75, 1.3);
+      sp.scale.set(size * 0.8, size * 1.2, 1);
+      sp.position.copy(pos).add(new THREE.Vector3(rand(-0.16, 0.16), rand(-0.14, 0.2), rand(-0.16, 0.16)));
+      sp.renderOrder = 22;
+      this.scene.add(sp);
+
+      const ang = Math.random() * Math.PI * 2;
+      const out = rand(0.5, 1.8) * (opts.big ? 1.25 : 1);
+      let vx = Math.cos(ang) * out;
+      let vz = Math.sin(ang) * out;
+      let vy = rand(0.9, 2.5) * (opts.big ? 1.1 : 1);
+      if (dir) {
+        const k = rand(1.0, 2.6) * (opts.big ? 1.25 : 1);
+        vx = dir.x * k + Math.cos(ang) * out * 0.5;
+        vz = dir.z * k + Math.sin(ang) * out * 0.5;
+        vy = rand(1.1, 2.7);
+      }
+      drops.push({
+        sp,
+        mat,
+        vel: new THREE.Vector3(vx, vy, vz),
+        size,
+        landed: false,
+        landAt: 0,
+      });
+    }
+
+    // Ground splats around the victim (dark red stains fading out).
+    interface Splat {
+      mesh: THREE.Mesh;
+      mat: THREE.MeshBasicMaterial;
+      born: number;
+      life: number;
+    }
+    const splats: Splat[] = [];
+    const splatCount = opts.big ? 3 : 2;
+    const splatGeo = new THREE.CircleGeometry(0.5, 16).rotateX(-Math.PI / 2);
+    for (let i = 0; i < splatCount; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: getSplatTexture(),
+        color: 0x8c0d16,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0,
+      });
+      const mesh = new THREE.Mesh(splatGeo, mat);
+      const a = Math.random() * Math.PI * 2;
+      const d = rand(0.08, 0.4);
+      mesh.position.set(pos.x + Math.cos(a) * d, groundY + 0.012 + i * 0.002, pos.z + Math.sin(a) * d);
+      const s = (opts.big ? 0.56 : 0.42) * rand(0.75, 1.2);
+      mesh.scale.set(s, 1, s);
+      mesh.rotation.y = Math.random() * Math.PI * 2;
+      mesh.renderOrder = 2;
+      this.scene.add(mesh);
+      splats.push({ mesh, mat, born: start, life: 1500 + i * 200 });
+    }
+
+    this.flash(pos, 0xff2f38, opts.big ? 1.55 : 1.05, 180);
+
+    this.items.push({
+      update: (now, dt) => {
+        let alive = false;
+        for (const d of drops) {
+          if (d.landed) {
+            const t = (now - d.landAt) / 650;
+            if (t >= 1) {
+              d.mat.opacity = 0;
+              continue;
+            }
+            alive = true;
+            d.mat.opacity = 0.9 * (1 - t);
+          } else {
+            alive = true;
+            d.mat.opacity = Math.min(1, d.mat.opacity + dt * 14);
+            d.vel.y += gravity * dt;
+            d.sp.position.addScaledVector(d.vel, dt);
+            if (d.sp.position.y <= groundY + 0.03) {
+              // Flatten into a little puddle that fades where the drop lands.
+              d.sp.position.y = groundY + 0.03;
+              d.sp.scale.set(d.size * 2.3, d.size * 0.55, 1);
+              d.landed = true;
+              d.landAt = now;
+              d.mat.opacity = 0.9;
+            }
+          }
+        }
+        for (const s of splats) {
+          const t = (now - s.born) / s.life;
+          if (t >= 1) {
+            s.mat.opacity = 0;
+            continue;
+          }
+          alive = true;
+          s.mat.opacity = 0.8 * Math.min(1, t * 8) * (1 - t);
+        }
+        return alive;
+      },
+      dispose: () => {
+        for (const d of drops) this.disposeSprite(d.sp);
+        for (const s of splats) {
+          this.scene.remove(s.mesh);
+          s.mat.dispose();
+        }
+        splatGeo.dispose();
+      },
+    });
+  }
+
+  /**
+   * Black smoke burst for undead units: charcoal puffs drift up, expand and
+   * fade, with a few violet necromantic wisps and a dark ring at the feet.
+   */
+  darkSmoke(pos: THREE.Vector3, opts: SmokeOpts = {}): void {
+    const count = opts.count ?? (opts.big ? 22 : 12);
+    const tex = getSmokeTexture();
+    const start = performance.now();
+
+    interface Puff {
+      sp: THREE.Sprite;
+      mat: THREE.SpriteMaterial;
+      vx: number;
+      vy: number;
+      vz: number;
+      s0: number;
+      grow: number;
+      rotSpeed: number;
+      delay: number;
+      life: number;
+    }
+    const puffs: Puff[] = [];
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: tex,
+        color: SMOKE_COLORS[i % SMOKE_COLORS.length],
+        transparent: true,
+        depthWrite: false,
+        opacity: 0,
+      });
+      mat.rotation = Math.random() * Math.PI * 2;
+      const sp = new THREE.Sprite(mat);
+      const s0 = (opts.big ? 0.58 : 0.42) * rand(0.8, 1.25);
+      sp.scale.set(s0, s0, 1);
+      sp.position.copy(pos).add(new THREE.Vector3(rand(-0.2, 0.2), rand(-0.16, 0.22), rand(-0.2, 0.2)));
+      sp.renderOrder = 21;
+      this.scene.add(sp);
+      puffs.push({
+        sp,
+        mat,
+        vx: rand(-0.55, 0.55),
+        vy: rand(0.35, 0.95),
+        vz: rand(-0.55, 0.55),
+        s0,
+        grow: rand(1.2, 2.1),
+        rotSpeed: rand(-1.6, 1.6),
+        delay: i * 16,
+        life: rand(0.95, 1.55) * 1000,
+      });
+    }
+
+    // Violet necromantic wisps (additive glow).
+    interface Wisp {
+      sp: THREE.Sprite;
+      mat: THREE.SpriteMaterial;
+      vy: number;
+      vx: number;
+      life: number;
+      delay: number;
+    }
+    const wisps: Wisp[] = [];
+    const wispCount = opts.big ? 6 : 4;
+    for (let i = 0; i < wispCount; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: this.glowTexture,
+        color: i % 2 ? 0x7a5ad8 : 0x4a348c,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const sp = new THREE.Sprite(mat);
+      const s = rand(0.18, 0.32);
+      sp.scale.set(s, s, 1);
+      sp.position.copy(pos).add(new THREE.Vector3(rand(-0.2, 0.2), rand(-0.1, 0.2), rand(-0.2, 0.2)));
+      sp.renderOrder = 23;
+      this.scene.add(sp);
+      wisps.push({
+        sp,
+        mat,
+        vx: rand(-32, 32) / 100,
+        vy: rand(0.5, 1.05),
+        life: rand(650, 1050),
+        delay: 40 + i * 30,
+      });
+    }
+
+    const ringY = Math.max(0.05, (opts.groundY ?? pos.y - 0.6) + 0.05);
+    this.shockwave(new THREE.Vector3(pos.x, ringY, pos.z), 0x3a2c58, {
+      from: 0.16,
+      to: opts.big ? 1.15 : 0.8,
+      duration: 480,
+      opacity: 0.55,
+    });
+    this.flash(pos, 0x6a4ac8, opts.big ? 1.45 : 0.95, 220);
+
+    this.items.push({
+      update: (now, dt) => {
+        let alive = false;
+        for (const p of puffs) {
+          const age = now - start - p.delay;
+          if (age < 0) {
+            alive = true;
+            continue;
+          }
+          const t = age / p.life;
+          if (t >= 1) {
+            p.mat.opacity = 0;
+            continue;
+          }
+          alive = true;
+          p.vy += 0.22 * dt;
+          p.sp.position.x += p.vx * dt;
+          p.sp.position.y += p.vy * dt;
+          p.sp.position.z += p.vz * dt;
+          const s = p.s0 * (1 + t * p.grow);
+          p.sp.scale.set(s, s, 1);
+          p.mat.rotation += p.rotSpeed * dt;
+          p.mat.opacity = 0.92 * Math.min(1, t * 6) * (1 - t);
+        }
+        for (const w of wisps) {
+          const age = now - start - w.delay;
+          if (age < 0) {
+            alive = true;
+            continue;
+          }
+          const t = age / w.life;
+          if (t >= 1) {
+            w.mat.opacity = 0;
+            continue;
+          }
+          alive = true;
+          w.sp.position.x += w.vx * dt;
+          w.sp.position.y += w.vy * dt;
+          w.mat.opacity = 0.75 * Math.sin(Math.min(1, t * 4) * Math.PI * 0.5) * (1 - t);
+        }
+        return alive;
+      },
+      dispose: () => {
+        for (const p of puffs) this.disposeSprite(p.sp);
+        for (const w of wisps) this.disposeSprite(w.sp);
+      },
+    });
   }
 
   clear(): void {

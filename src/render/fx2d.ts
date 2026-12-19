@@ -59,6 +59,17 @@ interface Aura {
   born: number;
   color: number;
 }
+interface Smoke {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size0: number;
+  size1: number;
+  life: number;
+  born: number;
+  color: number;
+}
 
 function easeOut(t: number): number {
   const c = 1 - Math.min(1, Math.max(0, t));
@@ -75,11 +86,18 @@ export class Effects2D {
   private bolts: Bolt[] = [];
   private flashes: Flash[] = [];
   private auras: Aura[] = [];
+  private smokes: Smoke[] = [];
   private last = 0;
 
   active(): boolean {
     return (
-      this.particles.length + this.rings.length + this.orbs.length + this.bolts.length + this.flashes.length + this.auras.length >
+      this.particles.length +
+        this.rings.length +
+        this.orbs.length +
+        this.bolts.length +
+        this.flashes.length +
+        this.auras.length +
+        this.smokes.length >
       0
     );
   }
@@ -91,6 +109,7 @@ export class Effects2D {
     this.bolts = [];
     this.flashes = [];
     this.auras = [];
+    this.smokes = [];
     this.last = 0;
   }
 
@@ -107,6 +126,17 @@ export class Effects2D {
       p.vy += p.grav * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+    }
+    for (let i = this.smokes.length - 1; i >= 0; i--) {
+      const s = this.smokes[i];
+      if ((now - s.born) / s.life >= 1) {
+        this.smokes.splice(i, 1);
+        continue;
+      }
+      s.vy -= 10 * dt;
+      s.vx *= 0.98;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
     }
     this.rings = this.rings.filter((r) => now - r.born < r.life);
     this.flashes = this.flashes.filter((f) => now - f.born < f.life);
@@ -217,6 +247,70 @@ export class Effects2D {
     this.burst(x1, y1, color, 10, 90, 600, 80, 3);
   }
 
+  /**
+   * Blood droplets spraying from a living unit: red drops arc out with gravity
+   * and fade; a short red impact flash marks the hit.
+   */
+  blood(x: number, y: number, count = 12, big = false, dirX = 0, dirY = 0): void {
+    const born = performance.now();
+    const colors = [0xd82432, 0xb0141e, 0xef3b3b, 0x8e0c14];
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const sp = (big ? 125 : 95) * rand(0.35, 1.15);
+      const bias = big ? 85 : 62;
+      this.particles.push({
+        x: x + rand(-3, 3),
+        y: y + rand(-5, 2),
+        vx: Math.cos(ang) * sp + dirX * bias,
+        vy: Math.sin(ang) * sp - (big ? 75 : 48) + dirY * bias,
+        grav: 540,
+        life: rand(380, 700) * (big ? 1.15 : 1),
+        born,
+        size: (big ? 3.6 : 2.7) * rand(0.6, 1.25),
+        color: colors[i % colors.length],
+      });
+    }
+    this.flash(x, y, 0xff3038, big ? 18 : 12, 200);
+  }
+
+  /**
+   * Black smoke for undead units: charcoal puffs rise, expand and fade with a
+   * few violet necromantic wisps.
+   */
+  darkSmoke(x: number, y: number, big = false): void {
+    const born = performance.now();
+    const count = big ? 14 : 8;
+    const colors = [0x342e46, 0x262034, 0x423a58, 0x1a1626];
+    for (let i = 0; i < count; i++) {
+      this.smokes.push({
+        x: x + rand(-8, 8),
+        y: y + rand(-10, 5),
+        vx: rand(-16, 16),
+        vy: rand(-42, -16),
+        size0: (big ? 7.5 : 5.6) * rand(0.8, 1.2),
+        size1: (big ? 25 : 18) * rand(0.8, 1.25),
+        life: rand(720, 1180) * (big ? 1.2 : 1),
+        born: born + i * 18,
+        color: colors[i % colors.length],
+      });
+    }
+    const wisps = big ? 5 : 3;
+    for (let i = 0; i < wisps; i++) {
+      this.particles.push({
+        x: x + rand(-6, 6),
+        y: y + rand(-7, 4),
+        vx: rand(-22, 22),
+        vy: rand(-65, -28),
+        grav: -20,
+        life: rand(520, 820),
+        born: born + i * 25,
+        size: rand(1.6, 3.2),
+        color: i % 2 ? 0x6a4ac8 : 0x9a7ae0,
+      });
+    }
+    this.flash(x, y, 0x40305a, big ? 16 : 10, 240);
+  }
+
   draw(g: Graphics): void {
     g.clear();
     const now = performance.now();
@@ -294,6 +388,16 @@ export class Effects2D {
       }
       g.circle(b.x1, b.y1, 16).fill({ color: b.color, alpha: 0.6 * alpha });
       g.circle(b.x1, b.y1, 7).fill({ color: 0xffffff, alpha: 0.7 * alpha });
+    }
+
+    // Dark smoke puffs (undead hurt/death), drawn behind the bright particles.
+    for (const s of this.smokes) {
+      const t = (now - s.born) / s.life;
+      if (t < 0 || t >= 1) continue;
+      const r = s.size0 + (s.size1 - s.size0) * t;
+      const fade = Math.min(1, t * 5) * (1 - t);
+      g.circle(s.x, s.y, r).fill({ color: s.color, alpha: 0.72 * fade });
+      g.circle(s.x + r * 0.18, s.y - r * 0.12, r * 0.6).fill({ color: 0x12101a, alpha: 0.55 * fade });
     }
 
     // Particles.

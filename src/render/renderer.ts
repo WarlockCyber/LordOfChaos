@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { exploredTiles, visibleTiles } from '../core/visibility';
 import { distance } from '../core/map';
+import { isUndead } from '../core/combat';
 import { SPELLS, SPELL_IDS, spellRange } from '../core/spells';
 import { ITEMS } from '../core/items';
 import type { GameEvent, GameState } from '../core/types';
@@ -57,6 +58,8 @@ export class GameRenderer implements GameView {
   private unitAnim = new Map<number, UnitAnim>();
   private fxLayer: Graphics | null = null;
   private fx = new Effects2D();
+  /** Damage dealt in the event batch being processed (unitId -> killed). */
+  private batchDamage = new Map<number, boolean>();
 
   async init(host: HTMLElement): Promise<void> {
     const app = new Application();
@@ -248,20 +251,53 @@ export class GameRenderer implements GameView {
     return { x: (x + 0.5) * TILE, y: (y + 0.5) * TILE };
   }
 
+  /** Pixel centre of a unit's animated sprite (used by hit/blood/smoke FX). */
+  private unitCellPx(state: GameState, id: number): { x: number; y: number } | null {
+    const u = state.units.find((x) => x.id === id);
+    if (!u) return null;
+    const a = this.unitAnim.get(id);
+    const gx = a ? a.x : u.x;
+    const gy = a ? a.y : u.y;
+    const p = this.cellPx(gx, gy);
+    return { x: p.x, y: p.y - 10 };
+  }
+
+  /**
+   * Hurt reaction: living units spray blood droplets, undead burst into black
+   * smoke. `big` marks killing blows.
+   */
+  private hurtFx(unitId: number, big: boolean, dirX = 0, dirY = 0): void {
+    const state = this.lastState;
+    if (!state) return;
+    const u = state.units.find((x) => x.id === unitId);
+    const p = this.unitCellPx(state, unitId);
+    if (!u || !p) return;
+    if (isUndead(u)) this.fx.darkSmoke(p.x, p.y, big);
+    else this.fx.blood(p.x, p.y, big ? 22 : 12, big, dirX, dirY);
+  }
+
   /** Consume core gameplay events: movement paths, teleports, spells, hits. */
   private handleEvents(state: GameState): void {
     if (state.events.length === 0) return;
     const now = performance.now();
     const fx = this.fx;
-    const unitCell = (id: number): { x: number; y: number } | null => {
-      const u = state.units.find((x) => x.id === id);
-      if (!u) return null;
-      const a = this.unitAnim.get(id);
-      const gx = a ? a.x : u.x;
-      const gy = a ? a.y : u.y;
-      const p = this.cellPx(gx, gy);
-      return { x: p.x, y: p.y - 10 };
-    };
+    const unitCell = (id: number): { x: number; y: number } | null => this.unitCellPx(state, id);
+    // Hurt reactions of projectiles wait until the projectile lands.
+    this.batchDamage.clear();
+    const deferredHurt = new Set<number>();
+    for (const ev of state.events) {
+      if (ev.type === 'damage') this.batchDamage.set(ev.unitId, ev.killed);
+      if (ev.type === 'ranged' && ev.hit) deferredHurt.add(ev.targetId);
+      if (
+        ev.type === 'spell' &&
+        ev.spellId === 'magic_bolt' &&
+        ev.tx !== undefined &&
+        ev.ty !== undefined
+      ) {
+        const target = state.units.find((u) => u.x === ev.tx && u.y === ev.ty);
+        if (target) deferredHurt.add(target.id);
+      }
+    }
     for (const ev of state.events) {
       if (ev.type === 'move') {
         const a = this.animFor(ev.unitId, ev.fromX, ev.fromY);
@@ -303,20 +339,23 @@ export class GameRenderer implements GameView {
         const from = unitCell(ev.attackerId);
         const to = unitCell(ev.targetId);
         if (from && to) {
+          const len = Math.max(1, Math.hypot(to.x - from.x, to.y - from.y));
+          const dx = (to.x - from.x) / len;
+          const dy = (to.y - from.y) / len;
           fx.projectile(from.x, from.y, to.x, to.y, 0xffd070, () => {
-            if (ev.hit) fx.burst(to.x, to.y, 0xffd070, 8, 90, 450, 180, 3);
+            if (ev.hit) {
+              fx.burst(to.x, to.y, 0xffd070, 8, 90, 450, 180, 3);
+              this.hurtFx(ev.targetId, ev.killed, dx, dy);
+            }
           });
         }
       } else if (ev.type === 'damage') {
-        if (!ev.killed) {
-          const p = unitCell(ev.unitId);
-          if (p) fx.burst(p.x, p.y, 0xff5050, 8, 100, 420, 200, 3);
+        if (!ev.killed && !deferredHurt.has(ev.unitId)) {
+          this.hurtFx(ev.unitId, false);
         }
       } else if (ev.type === 'death') {
-        const p = unitCell(ev.unitId);
-        if (p) {
-          fx.burst(p.x, p.y, 0xff6040, 16, 130, 650, 200, 4);
-          fx.flash(p.x, p.y, 0xff6040, 20, 320);
+        if (!deferredHurt.has(ev.unitId)) {
+          this.hurtFx(ev.unitId, true);
         }
       } else if (ev.type === 'stun') {
         const p = unitCell(ev.unitId);
@@ -351,13 +390,20 @@ export class GameRenderer implements GameView {
       return;
     }
     switch (id) {
-      case 'magic_bolt':
+      case 'magic_bolt': {
+        const victim = hasTarget ? this.lastState?.units.find((u) => u.x === ev.tx && u.y === ev.ty) : undefined;
+        const victimKilled = victim ? this.batchDamage.get(victim.id) : undefined;
+        const len = Math.max(1, Math.hypot(target.x - caster.x, target.y - caster.y));
+        const dx = (target.x - caster.x) / len;
+        const dy = (target.y - caster.y) / len;
         fx.projectile(caster.x, caster.y, target.x, target.y, 0x66ccff, () => {
           fx.burst(target.x, target.y, 0x66ccff, 12, 120, 600, 220, 4);
           fx.flash(target.x, target.y, 0x66ccff, 20, 300);
           fx.ring(tpx.x, tpx.y, 5, 34, 0x66ccff, 450, 3);
+          if (victim && victimKilled !== undefined) this.hurtFx(victim.id, victimKilled, dx, dy);
         });
         break;
+      }
       case 'magic_lightning':
         fx.lightning(caster.x, caster.y, target.x, target.y, 0x8fd8ff);
         break;

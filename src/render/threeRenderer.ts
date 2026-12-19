@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { TERRAIN } from '../core/terrain';
+import { isUndead } from '../core/combat';
 import { exploredTiles, visibleTiles } from '../core/visibility';
 import { distance } from '../core/map';
 import { SPELLS, SPELL_IDS, spellRange } from '../core/spells';
@@ -18,6 +19,8 @@ import { Effects3D, makeGlowTexture } from './fx3d';
 import { createMagicalCauldron, type CauldronView } from './cauldron';
 import { createFire, type FireView } from './fire';
 import { createPortal, type PortalView } from './portal';
+import { createBlobTile, type BlobView } from './blob';
+import { getVineVariants } from './vines';
 import { makeNameLabel } from './nameLabel';
 import type { GameView, RenderOptions } from './view';
 
@@ -57,7 +60,8 @@ function makeWhiteTexture(): THREE.CanvasTexture<AnyTexSource> {
  */
 function groundElevation(id: TerrainId | undefined): number {
   let base: TerrainId = id ?? 'floor';
-  if (base === 'door' || base === 'portal' || base === 'cauldron' || base === 'forest') base = 'floor';
+  if (base === 'door' || base === 'portal' || base === 'cauldron' || base === 'forest' || base === 'wall') base = 'floor';
+  if (base === 'rock' || base === 'vine' || base === 'blob') base = 'grass';
   return Math.max(0.06, TERRAIN[base]?.elevation ?? 0.1);
 }
 
@@ -180,6 +184,8 @@ export class ThreeRenderer implements GameView {
   private camTargetAngle = 0;
   private lastState: GameState | null = null;
   private lastOpts: RenderOptions | null = null;
+  /** Damage dealt in the event batch being processed (unitId -> killed). */
+  private batchDamage = new Map<number, boolean>();
   private unsubscribeModels: (() => void) | null = null;
   private hdCancel: (() => void) | null = null;
   private lastTime = 0;
@@ -190,6 +196,8 @@ export class ThreeRenderer implements GameView {
   private cauldronViews = new Map<number, CauldronView>();
   private doorViews = new Map<number, DoorView>();
   private fireViews = new Map<number, FireView>();
+  private blobViews = new Map<number, BlobView>();
+  private vineInstances: THREE.InstancedMesh[] = [];
 
   async init(host: HTMLElement): Promise<void> {
     this.host = host;
@@ -327,7 +335,11 @@ export class ThreeRenderer implements GameView {
     });
     const mesh0 = source as THREE.Mesh | null;
     if (!mesh0) return null;
-    const inst = new THREE.InstancedMesh(mesh0.geometry, mesh0.material as THREE.Material, 600);
+    const inst = new THREE.InstancedMesh(
+      mesh0.geometry,
+      mesh0.material as THREE.Material | THREE.Material[],
+      600,
+    );
     inst.count = 0;
     inst.frustumCulled = false;
     inst.castShadow = true;
@@ -345,27 +357,37 @@ export class ThreeRenderer implements GameView {
     return v - Math.floor(v);
   }
 
-  /** Place tree and cauldron models on the visible forest/cauldron cells. */
+  /** Place scenery models (trees, walls, rocks, vines, cauldrons) and fire/blob views. */
   private renderDecor(
     state: GameState,
     offX: number,
     offZ: number,
-    decorCells: { index: number; kind: 'forest' | 'cauldron' | 'door' | 'fire' }[],
+    decorCells: {
+      index: number;
+      kind: 'forest' | 'cauldron' | 'door' | 'fire' | 'wall' | 'rock' | 'vine' | 'blob';
+    }[],
   ): void {
     if (!this.scene) return;
     const w = state.width;
-    const buckets = new Map<string, { x: number; y: number; z: number; angle: number; scale: number }[]>();
-    const push = (assetKey: string, item: { x: number; y: number; z: number; angle: number; scale: number }): void => {
+    type DecorInst = { x: number; y: number; z: number; angle: number; scale: number; tileId: number };
+    const buckets = new Map<string, DecorInst[]>();
+    const push = (
+      assetKey: string,
+      item: { x: number; y: number; z: number; angle: number; scale: number },
+      tileId: number,
+    ): void => {
       let list = buckets.get(assetKey);
       if (!list) {
         list = [];
         buckets.set(assetKey, list);
       }
-      list.push(item);
+      list.push({ ...item, tileId });
     };
     const cauldronCells: { index: number; x: number; y: number; z: number; angle: number }[] = [];
     const doorCells: { index: number; x: number; y: number; z: number; angle: number }[] = [];
     const fireCells: { index: number; x: number; y: number; z: number; level: number }[] = [];
+    const blobCells: { index: number; x: number; y: number; z: number }[] = [];
+    const vineCells: DecorInst[] = [];
     const isWallLike = (cx: number, cy: number): boolean => {
       if (cx < 0 || cy < 0 || cx >= w || cy >= state.height) return false;
       const t = state.terrain[cy * w + cx];
@@ -379,13 +401,56 @@ export class ThreeRenderer implements GameView {
       if (cell.kind === 'forest') {
         const assetKey = h1 < 0.5 ? 'tree_a' : 'tree_b';
         const ground = Math.max(0.06, TERRAIN.grass.elevation);
-        push(assetKey, {
+        push(
+          assetKey,
+          {
+            x: x - offX,
+            y: ground,
+            z: y - offZ,
+            angle: h2 * Math.PI * 2,
+            scale: 0.85 + ThreeRenderer.cellHash(cell.index + 31) * 0.3,
+          },
+          cell.index,
+        );
+      } else if (cell.kind === 'rock') {
+        const assetKey = h1 < 0.34 ? 'rock_1' : h1 < 0.67 ? 'rock_2' : 'rock_3';
+        const ground = Math.max(0.06, TERRAIN.grass.elevation);
+        push(
+          assetKey,
+          {
+            x: x - offX,
+            y: ground,
+            z: y - offZ,
+            angle: h2 * Math.PI * 2,
+            scale: 0.82 + ThreeRenderer.cellHash(cell.index + 31) * 0.36,
+          },
+          cell.index,
+        );
+      } else if (cell.kind === 'wall') {
+        // The wall model's long axis is Z: yaw 0 runs along Z (walls above and
+        // below), yaw PI/2 runs along X (walls to the left and right).
+        const ground = Math.max(0.06, TERRAIN.floor.elevation);
+        const sideWalls = (isWallLike(x - 1, y) ? 1 : 0) + (isWallLike(x + 1, y) ? 1 : 0);
+        const frontWalls = (isWallLike(x, y - 1) ? 1 : 0) + (isWallLike(x, y + 1) ? 1 : 0);
+        let angle: number;
+        if (sideWalls > frontWalls) angle = Math.PI / 2;
+        else if (frontWalls > sideWalls) angle = 0;
+        else if (sideWalls > 0) angle = h2 < 0.5 ? Math.PI / 2 : 0;
+        else angle = h2 < 0.5 ? 0 : Math.PI / 2;
+        push('wall_stone', { x: x - offX, y: ground, z: y - offZ, angle, scale: 1 }, cell.index);
+      } else if (cell.kind === 'vine') {
+        const ground = Math.max(0.06, TERRAIN.grass.elevation);
+        vineCells.push({
           x: x - offX,
           y: ground,
           z: y - offZ,
           angle: h2 * Math.PI * 2,
-          scale: 0.85 + ThreeRenderer.cellHash(cell.index + 31) * 0.3,
+          scale: 0.92 + ThreeRenderer.cellHash(cell.index + 31) * 0.22,
+          tileId: cell.index,
         });
+      } else if (cell.kind === 'blob') {
+        const ground = Math.max(0.06, TERRAIN.grass.elevation);
+        blobCells.push({ index: cell.index, x: x - offX, y: ground, z: y - offZ });
       } else if (cell.kind === 'cauldron') {
         const ground = Math.max(0.06, TERRAIN.floor.elevation);
         cauldronCells.push({ index: cell.index, x: x - offX, y: ground, z: y - offZ, angle: h2 * Math.PI * 2 });
@@ -479,6 +544,23 @@ export class ThreeRenderer implements GameView {
         if (!activeCauldrons.has(idx)) view.group.visible = false;
       }
     }
+    // Gooey Blob slime puddles: swirling green goo with bubbles and glow.
+    const activeBlobs = new Set<number>();
+    for (const c of blobCells) {
+      let view = this.blobViews.get(c.index);
+      if (!view) {
+        view = createBlobTile(c.index);
+        this.blobViews.set(c.index, view);
+        this.scene.add(view.group);
+      }
+      view.group.visible = true;
+      view.group.position.set(c.x, c.y, c.z);
+      activeBlobs.add(c.index);
+    }
+    for (const [idx, view] of this.blobViews) {
+      if (!activeBlobs.has(idx)) view.group.visible = false;
+    }
+
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
     const activeKeys = new Set<string>();
@@ -496,6 +578,7 @@ export class ThreeRenderer implements GameView {
         inst.mesh.setMatrixAt(i, this.tmpMatrix);
       }
       inst.mesh.count = count;
+      inst.mesh.userData.tileIds = list.slice(0, count).map((it) => it.tileId);
       inst.mesh.instanceMatrix.needsUpdate = true;
       inst.mesh.boundingSphere = null;
       inst.mesh.visible = count > 0;
@@ -504,7 +587,45 @@ export class ThreeRenderer implements GameView {
       if (!activeKeys.has(assetKey)) {
         inst.mesh.count = 0;
         inst.mesh.visible = false;
+        inst.mesh.userData.tileIds = [];
       }
+    }
+
+    // Tangle-vine thickets: procedural merged geometry in two instanced variants.
+    const variants = getVineVariants();
+    const vineByVariant: DecorInst[][] = variants.map(() => []);
+    for (const v of vineCells) {
+      const idx = Math.min(variants.length - 1, Math.floor(ThreeRenderer.cellHash(v.tileId + 53) * variants.length));
+      vineByVariant[idx].push(v);
+    }
+    for (let vi = 0; vi < variants.length; vi++) {
+      let inst = this.vineInstances[vi];
+      if (!inst) {
+        const variant = variants[vi];
+        inst = new THREE.InstancedMesh(variant.geometry, variant.materials, 600);
+        inst.count = 0;
+        inst.frustumCulled = false;
+        inst.castShadow = true;
+        inst.receiveShadow = true;
+        inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        this.scene.add(inst);
+        this.vineInstances[vi] = inst;
+      }
+      const list = vineByVariant[vi];
+      const count = Math.min(list.length, 600);
+      for (let i = 0; i < count; i++) {
+        const it = list[i];
+        q.setFromAxisAngle(up, it.angle);
+        this.tmpPos.set(it.x, it.y, it.z);
+        this.tmpScale.set(it.scale, it.scale, it.scale);
+        this.tmpMatrix.compose(this.tmpPos, q, this.tmpScale);
+        inst.setMatrixAt(i, this.tmpMatrix);
+      }
+      inst.count = count;
+      inst.userData.tileIds = list.slice(0, count).map((it) => it.tileId);
+      inst.instanceMatrix.needsUpdate = true;
+      inst.boundingSphere = null;
+      inst.visible = count > 0;
     }
   }
 
@@ -616,6 +737,9 @@ export class ThreeRenderer implements GameView {
       if (view.group.visible) view.update(now, dt);
     }
     for (const view of this.fireViews.values()) {
+      if (view.group.visible) view.update(now, dt);
+    }
+    for (const view of this.blobViews.values()) {
       if (view.group.visible) view.update(now, dt);
     }
     this.fx?.update(now, dt);
@@ -1275,13 +1399,21 @@ export class ThreeRenderer implements GameView {
       return;
     }
     switch (id) {
-      case 'magic_bolt':
+      case 'magic_bolt': {
+        // Hurt reaction waits for the bolt to land (damage info from the batch).
+        const victim = hasTarget ? st.units.find((u) => u.x === ev.tx && u.y === ev.ty) : undefined;
+        const victimKilled = victim ? this.batchDamage.get(victim.id) : undefined;
+        const boltDir = targetFeet.clone().sub(casterFeet).setY(0);
         fx.projectile(caster, target, 0x66ccff, () => {
           fx.burst(target, 0x66ccff, { count: 12, speed: 1.8, life: 600, size: 0.4, color2: 0xffffff });
           fx.flash(target, 0x66ccff, 2.0, 300);
           fx.shockwave(targetFeet, 0x66ccff, { from: 0.2, to: 1.4, duration: 450 });
+          if (victim && victimKilled !== undefined) {
+            this.spawnHurtFx(victim.id, victimKilled, boltDir);
+          }
         });
         break;
+      }
       case 'magic_lightning':
         fx.lightning(caster, target, 0x8fd8ff);
         break;
@@ -1367,6 +1499,24 @@ export class ThreeRenderer implements GameView {
 
   private handleEvents(events: GameEvent[]): void {
     const now = performance.now();
+    // Pre-scan the batch: damage info for projectile callbacks, and targets
+    // whose hurt reaction (blood / undead smoke) should wait for the projectile
+    // to land instead of popping at the caster's turn start.
+    this.batchDamage.clear();
+    const deferredHurt = new Set<number>();
+    for (const ev of events) {
+      if (ev.type === 'damage') this.batchDamage.set(ev.unitId, ev.killed);
+      if (ev.type === 'ranged' && ev.hit) deferredHurt.add(ev.targetId);
+      if (
+        ev.type === 'spell' &&
+        ev.spellId === 'magic_bolt' &&
+        ev.tx !== undefined &&
+        ev.ty !== undefined
+      ) {
+        const target = this.lastState?.units.find((u) => u.x === ev.tx && u.y === ev.ty);
+        if (target) deferredHurt.add(target.id);
+      }
+    }
     for (const ev of events) {
       switch (ev.type) {
         case 'melee': {
@@ -1400,8 +1550,12 @@ export class ThreeRenderer implements GameView {
           const from = st && attacker ? attacker.root.position.clone().add(new THREE.Vector3(0, 0.55, 0)) : null;
           const to = st ? this.unitWorld(st, ev.targetId)?.add(new THREE.Vector3(0, 0.55, 0)) ?? null : null;
           if (fx && from && to) {
+            const shotDir = to.clone().sub(from).setY(0);
             fx.projectile(from, to, 0xffd070, () => {
-              if (ev.hit) fx.burst(to, 0xffd070, { count: 8, speed: 1.4, life: 450, size: 0.32 });
+              if (ev.hit) {
+                fx.burst(to, 0xffd070, { count: 8, speed: 1.4, life: 450, size: 0.32 });
+                this.spawnHurtFx(ev.targetId, ev.killed, shotDir);
+              }
             });
           }
           if (target && ev.hit) this.playOneShot(target, 'hit', now);
@@ -1411,7 +1565,8 @@ export class ThreeRenderer implements GameView {
           const view = this.unitViews.get(ev.unitId);
           if (view && !ev.killed) {
             this.playOneShot(view, 'hit', now);
-            this.spawnHitFx(ev.unitId, 0xff5050);
+            // Projectile hits show their hurt reaction on impact (see ranged/bolt).
+            if (!deferredHurt.has(ev.unitId)) this.spawnHurtFx(ev.unitId, false);
           }
           break;
         }
@@ -1421,7 +1576,7 @@ export class ThreeRenderer implements GameView {
             this.playOneShot(view, 'death', now);
             view.dyingUntil = now + DEATH_MS;
             view.barsVisible = false;
-            this.spawnHitFx(ev.unitId, 0xff6040, true);
+            if (!deferredHurt.has(ev.unitId)) this.spawnHurtFx(ev.unitId, true);
           }
           break;
         }
@@ -1498,6 +1653,26 @@ export class ThreeRenderer implements GameView {
     if (big) fx.flash(center, color, 1.8, 320);
   }
 
+  /**
+   * Hurt reaction for a damaged unit: living creatures spray blood droplets,
+   * undead dissolve into black smoke. `big` is used for killing blows.
+   */
+  private spawnHurtFx(unitId: number, big = false, dir?: THREE.Vector3): void {
+    const st = this.lastState;
+    const fx = this.fx;
+    if (!st || !fx) return;
+    const pos = this.unitWorld(st, unitId);
+    if (!pos) return;
+    const u = st.units.find((x) => x.id === unitId);
+    const center = pos.clone().add(new THREE.Vector3(0, 0.62, 0));
+    const groundY = pos.y - (u?.flying ? 1.0 : 0);
+    if (u && isUndead(u)) {
+      fx.darkSmoke(center, { big, groundY });
+    } else {
+      fx.blood(center, groundY + 0.01, { big, dir });
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Main render
   // -------------------------------------------------------------------------
@@ -1545,12 +1720,27 @@ export class ThreeRenderer implements GameView {
     const fogIds: number[] = [];
     const portal = state.portal && state.portal.active ? state.portal : null;
     // Terrain cells drawn as a low ground tile with a 3D model on top.
-    const decorCells: { index: number; kind: 'forest' | 'cauldron' | 'door' | 'fire' }[] = [];
-    const GROUND_OVERRIDE: Partial<Record<TerrainId, TerrainId>> = { forest: 'grass', cauldron: 'floor', door: 'floor', portal: 'floor' };
-    // Terrain hidden under a fire field (restored when the fire dies out).
+    const decorCells: {
+      index: number;
+      kind: 'forest' | 'cauldron' | 'door' | 'fire' | 'wall' | 'rock' | 'vine' | 'blob';
+    }[] = [];
+    const GROUND_OVERRIDE: Partial<Record<TerrainId, TerrainId>> = {
+      forest: 'grass',
+      cauldron: 'floor',
+      door: 'floor',
+      portal: 'floor',
+      wall: 'floor',
+      rock: 'grass',
+      vine: 'grass',
+    };
+    // Terrain hidden under a fire/blob field (restored when the field dies out).
     const fireBase = new Map<number, TerrainId>();
     for (const f of state.fires) {
       if (f.base && f.base !== 'fire' && f.base !== 'blob') fireBase.set(f.y * w + f.x, f.base);
+    }
+    const blobBase = new Map<number, TerrainId>();
+    for (const b of state.blobs) {
+      if (b.base && b.base !== 'fire' && b.base !== 'blob') blobBase.set(b.y * w + b.x, b.base);
     }
 
     for (let y = 0; y < h; y++) {
@@ -1569,13 +1759,26 @@ export class ThreeRenderer implements GameView {
         }
         const isPortal = !!portal && portal.x === x && portal.y === y;
         const trueId: TerrainId = isPortal ? 'portal' : state.terrain[index];
-        if (trueId === 'forest' || trueId === 'cauldron' || trueId === 'door' || trueId === 'fire') {
+        if (
+          trueId === 'forest' ||
+          trueId === 'cauldron' ||
+          trueId === 'door' ||
+          trueId === 'fire' ||
+          trueId === 'wall' ||
+          trueId === 'rock' ||
+          trueId === 'vine' ||
+          trueId === 'blob'
+        ) {
           decorCells.push({ index, kind: trueId });
         }
-        // Fire shows the scorched base ground under the flames instead of a
-        // textured fire box.
+        // Special cells render a low ground tile with a 3D object on top instead
+        // of a textured cube: fire/blob reveal the scorched/base ground beneath.
         const id: TerrainId =
-          trueId === 'fire' ? fireBase.get(index) ?? 'floor' : GROUND_OVERRIDE[trueId] ?? trueId;
+          trueId === 'fire'
+            ? fireBase.get(index) ?? 'floor'
+            : trueId === 'blob'
+              ? blobBase.get(index) ?? 'grass'
+              : GROUND_OVERRIDE[trueId] ?? trueId;
         const elev = Math.max(0.06, TERRAIN[id].elevation);
         const n = counters.get(id)!;
         const mesh = this.tileMeshes.get(id)!;
@@ -1906,6 +2109,13 @@ export class ThreeRenderer implements GameView {
       if (mesh.count > 0) pickables.push(mesh);
     }
     if (this.fogMesh && this.fogMesh.count > 0) pickables.push(this.fogMesh);
+    // Scenery props (trees, rocks, walls, vines) are clickable as their cell.
+    for (const inst of this.decorInstances.values()) {
+      if (inst.mesh.count > 0 && inst.mesh.userData.tileIds) pickables.push(inst.mesh);
+    }
+    for (const inst of this.vineInstances) {
+      if (inst.count > 0) pickables.push(inst);
+    }
     const hits = this.raycaster.intersectObjects(pickables, false);
     for (const hit of hits) {
       const ids = hit.object.userData.tileIds as number[] | undefined;
@@ -2001,6 +2211,13 @@ export class ThreeRenderer implements GameView {
         this.scene.remove(view.group);
         view.dispose();
       }
+      for (const view of this.blobViews.values()) {
+        this.scene.remove(view.group);
+        view.dispose();
+      }
+      for (const inst of this.vineInstances) {
+        this.scene.remove(inst);
+      }
       if (this.portalView) {
         this.scene.remove(this.portalView.group);
         this.portalView.dispose();
@@ -2011,6 +2228,8 @@ export class ThreeRenderer implements GameView {
     this.cauldronViews.clear();
     this.doorViews.clear();
     this.fireViews.clear();
+    this.blobViews.clear();
+    this.vineInstances = [];
     this.scene = null;
     this.camera = null;
     this.tileMeshes.clear();
