@@ -23,6 +23,7 @@ import { MISSIONS, validateMissions, getMission, getBriefing, MISSION_BRIEFINGS 
 import { DIALOGUES, validateDialogues } from '../src/core/dialogues';
 import { createStory, recordStoryMission, determineEnding, serializeStory, parseStory, parseStoryFile } from '../src/core/story';
 import { UNIT_MODELS, ITEM_MODELS } from '../src/render/models';
+import { TERRAIN, TERRAIN_CHARS } from '../src/core/terrain';
 
 function spawn(s: GameState, defId: string, owner: number, x: number, y: number): Unit {
   const def = CREATURES[defId];
@@ -606,6 +607,49 @@ describe('story missions framework', () => {
     }
     expect(s.mission?.status).toBe('won');
     expect(s.phase).toBe('gameOver');
+  });
+
+  it('m03: entrance door opens into the vault chamber and the relic is reachable from the start', () => {
+    const m = getMission('m03_hill_vault');
+    const rows = m.terrain;
+    const passable = (x: number, y: number): boolean => {
+      if (x < 0 || y < 0 || x >= 36 || y >= 36) return false;
+      const id = TERRAIN_CHARS[rows[y][x]];
+      return !!id && TERRAIN[id].moveCost < 255;
+    };
+    // The front door must have a walkable cell on the inside (north) side.
+    expect(rows[24][15]).toBe('d');
+    expect(passable(15, 23)).toBe(true);
+    expect(rows[25][15]).toBe('g');
+    // The doors between the two chambers open into floors on both sides.
+    for (const y of [15, 16]) {
+      expect(rows[y][18]).toBe('d');
+      expect(passable(17, y)).toBe(true);
+      expect(passable(19, y)).toBe(true);
+    }
+    // BFS from the start: the relic cell and every book cell are reachable.
+    const seen = new Set<string>();
+    const queue: [number, number][] = [[m.start.x, m.start.y]];
+    seen.add(`${m.start.x},${m.start.y}`);
+    while (queue.length) {
+      const [x, y] = queue.shift()!;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = x + dx;
+          const ny = y + dy;
+          const key = `${nx},${ny}`;
+          if (seen.has(key) || !passable(nx, ny)) continue;
+          // Do not squeeze diagonally between two walls.
+          if (dx !== 0 && dy !== 0 && (!passable(x + dx, y) || !passable(x, y + dy))) continue;
+          seen.add(key);
+          queue.push([nx, ny]);
+        }
+      }
+    }
+    for (const it of m.items) {
+      expect(seen.has(`${it.x},${it.y}`), `item ${it.defId} at ${it.x},${it.y}`).toBe(true);
+    }
   });
 
   it('gives 5 turns for the optional find objective after the main goal and then ends the mission', () => {

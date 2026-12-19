@@ -129,7 +129,9 @@ function mission3(): string[] {
   m.rect(0, 29, 35, 35, 'R');
   // Vault chambers.
   m.room(12, 10, 24, 24);
-  m.set(18, 24, 'd');
+  // Entrance door into the left vault chamber (x=13..17). The centred cell
+  // x=18 would open straight into the divider wall at (18, 23).
+  m.set(15, 24, 'd');
   m.rect(13, 11, 23, 10, '#');
   m.rect(13, 11, 23, 23, '.');
   m.vline(18, 11, 14, '#');
