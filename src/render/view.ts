@@ -6,6 +6,8 @@ export interface RenderOptions {
   pendingSpell?: string | null;
   /** Show unit names above visible units (held Alt key). */
   showNames?: boolean;
+  /** Spectator/attract mode (menu backdrop): no fog, every unit is visible. */
+  spectator?: boolean;
 }
 
 export interface CellPoint {

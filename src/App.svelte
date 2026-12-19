@@ -58,7 +58,7 @@
   import { statHelp, spellHelp, creatureHelp, type HelpEntry } from './core/designerHelp';
   import UnitPreview from './render/UnitPreview.svelte';
   import SpellPreview from './render/SpellPreview.svelte';
-  import MenuScene from './render/MenuScene.svelte';
+  import MenuBattle from './render/MenuBattle.svelte';
   import {
     presetDesign,
     designRemaining,
@@ -1225,7 +1225,7 @@
   <main class="menu">
     <div class="menu-bg" aria-hidden="true">
       <div class="bg-fallback"></div>
-      <MenuScene />
+      <MenuBattle />
       <div class="bg-fog fog-a"></div>
       <div class="bg-fog fog-b"></div>
       <div class="bg-rays"></div>
@@ -1250,11 +1250,11 @@
         <p class="tagline">Тьма древних холмов ждёт своего волшебника</p>
       </header>
 
-      <!-- Visual breathing room: the live 3D diorama shows through here. -->
+      <!-- Visual breathing room: the live 3D battle shows through here. -->
       <section class="hero-stage" aria-hidden="true">
         <div class="hero-caption">
           <span class="hero-caption-line"></span>
-          <span class="hero-caption-text">Выберите свой сценарий</span>
+          <span class="hero-caption-text">Случайная карта · битва двух волшебников</span>
           <span class="hero-caption-chevron">▾</span>
           <span class="hero-caption-line"></span>
         </div>
@@ -2079,8 +2079,8 @@
   .bg-veil {
     position: absolute; inset: 0;
     background:
-      radial-gradient(ellipse at 50% 36%, rgba(8, 4, 18, 0) 0%, rgba(8, 4, 18, 0.34) 46%, rgba(4, 2, 10, 0.8) 78%, rgba(2, 1, 6, 0.96) 100%),
-      linear-gradient(180deg, rgba(4, 2, 10, 0.58) 0%, rgba(4, 2, 10, 0.05) 20%, rgba(4, 2, 10, 0.05) 58%, rgba(4, 2, 10, 0.78) 100%);
+      radial-gradient(ellipse at 50% 40%, rgba(8, 4, 18, 0) 0%, rgba(8, 4, 18, 0.2) 44%, rgba(4, 2, 10, 0.74) 82%, rgba(2, 1, 6, 0.95) 100%),
+      linear-gradient(180deg, rgba(4, 2, 10, 0.62) 0%, rgba(4, 2, 10, 0.06) 17%, rgba(4, 2, 10, 0.06) 58%, rgba(4, 2, 10, 0.8) 100%);
   }
   .embers { position: absolute; inset: 0; }
   .ember {

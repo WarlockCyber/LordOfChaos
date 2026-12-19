@@ -1527,11 +1527,13 @@ export class ThreeRenderer implements GameView {
     const offZ = (h - 1) / 2;
 
     const player = state.currentPlayer;
-    const visible = visibleTiles(state, player);
-    const explored = exploredTiles(state, player);
-    const eye = state.magicEye && state.magicEye.player === player ? state.magicEye : null;
+    const spectator = !!opts.spectator;
+    const visible = spectator ? null : visibleTiles(state, player);
+    const explored = spectator ? null : exploredTiles(state, player);
+    const eye = !spectator && state.magicEye && state.magicEye.player === player ? state.magicEye : null;
     // The map stays revealed once explored; only units stay hidden by sight.
-    const isRevealed = (x: number, y: number): boolean => explored.has(y * w + x);
+    // In spectator mode (menu backdrop) the whole map and all units are shown.
+    const isRevealed = (x: number, y: number): boolean => spectator || explored!.has(y * w + x);
 
     // --- Terrain tiles + fog ------------------------------------------------
     const counters = new Map<TerrainId, number>();
@@ -1730,8 +1732,8 @@ export class ThreeRenderer implements GameView {
       if (!u.alive) continue;
       const own = u.owner === player;
       const inEye = !!eye && distance(w, h, eye.x, eye.y, u.x, u.y) <= eye.range;
-      if (!own) {
-        const inSight = visible.has(u.y * w + u.x);
+      if (!own && !spectator) {
+        const inSight = visible!.has(u.y * w + u.x);
         if (!inEye && (!inSight || u.invisible)) continue;
       }
       active.add(u.id);
