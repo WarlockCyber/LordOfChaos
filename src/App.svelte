@@ -58,6 +58,7 @@
   import { statHelp, spellHelp, creatureHelp, type HelpEntry } from './core/designerHelp';
   import UnitPreview from './render/UnitPreview.svelte';
   import SpellPreview from './render/SpellPreview.svelte';
+  import MenuScene from './render/MenuScene.svelte';
   import {
     presetDesign,
     designRemaining,
@@ -1223,31 +1224,14 @@
 {#if screen === 'menu'}
   <main class="menu">
     <div class="menu-bg" aria-hidden="true">
-      <div class="bg-image"></div>
-      <div class="bg-veil"></div>
+      <div class="bg-fallback"></div>
+      <MenuScene />
+      <div class="bg-fog fog-a"></div>
+      <div class="bg-fog fog-b"></div>
+      <div class="bg-rays"></div>
       <div class="bg-glow glow-a"></div>
       <div class="bg-glow glow-b"></div>
-      <svg class="magic-circle" viewBox="0 0 400 400" aria-hidden="true">
-        <defs>
-          <radialGradient id="mcGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#ffd86a" stop-opacity="0.35" />
-            <stop offset="60%" stop-color="#b06cff" stop-opacity="0.12" />
-            <stop offset="100%" stop-color="#000000" stop-opacity="0" />
-          </radialGradient>
-        </defs>
-        <circle cx="200" cy="200" r="190" fill="url(#mcGlow)" />
-        <g class="mc-spin">
-          <circle cx="200" cy="200" r="186" fill="none" stroke="#ffd86a" stroke-width="1.5" stroke-dasharray="3 9" opacity="0.55" />
-          <circle cx="200" cy="200" r="168" fill="none" stroke="#ffd86a" stroke-width="1" opacity="0.5" />
-          <circle cx="200" cy="200" r="120" fill="none" stroke="#ffd86a" stroke-width="1.2" stroke-dasharray="14 6" opacity="0.45" />
-          <polygon points="200,32 343,284 57,284" fill="none" stroke="#ffd86a" stroke-width="1.2" opacity="0.4" />
-          <polygon points="200,368 57,116 343,116" fill="none" stroke="#ffd86a" stroke-width="1.2" opacity="0.4" />
-        </g>
-        <g class="mc-spin-rev">
-          <circle cx="200" cy="200" r="150" fill="none" stroke="#c9a0ff" stroke-width="1" stroke-dasharray="2 12" opacity="0.5" />
-          <circle cx="200" cy="200" r="84" fill="none" stroke="#c9a0ff" stroke-width="1" stroke-dasharray="6 10" opacity="0.5" />
-        </g>
-      </svg>
+      <div class="bg-veil"></div>
       <div class="embers">
         {#each embers as e}
           <span
@@ -1260,10 +1244,21 @@
 
     <div class="menu-content">
       <header class="menu-header">
-        <div class="title-ornament">✦ ✦ ✦</div>
-        <h1>LORDS OF CHAOS</h1>
+        <div class="title-ornament"><span></span><b>✦ ✦ ✦</b><span></span></div>
+        <h1 data-text="LORDS OF CHAOS">LORDS OF CHAOS</h1>
         <p class="subtitle">Веб-ремейк по правилам оригинальной игры · ZX Spectrum · 1990</p>
+        <p class="tagline">Тьма древних холмов ждёт своего волшебника</p>
       </header>
+
+      <!-- Visual breathing room: the live 3D diorama shows through here. -->
+      <section class="hero-stage" aria-hidden="true">
+        <div class="hero-caption">
+          <span class="hero-caption-line"></span>
+          <span class="hero-caption-text">Выберите свой сценарий</span>
+          <span class="hero-caption-chevron">▾</span>
+          <span class="hero-caption-line"></span>
+        </div>
+      </section>
 
       <section class="scenarios">
         {#each SCENARIOS as sc}
@@ -2031,31 +2026,62 @@
     color: #efe3c4;
     font-family: Georgia, 'Palatino Linotype', 'Times New Roman', serif;
   }
-  .menu-bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-  .bg-image {
-    position: absolute; inset: -4%;
-    background: url('/landing/hero/hero-3d.png') center 38% / cover no-repeat;
-    filter: brightness(0.72) saturate(1.25) contrast(1.05) blur(1px);
-    transform: scale(1.06);
+  .menu-bg {
+    position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 34%, #22123f 0%, #120a25 44%, #070410 100%);
   }
+  .bg-fallback {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse at 50% 30%, rgba(120, 70, 220, 0.35), transparent 55%),
+      radial-gradient(ellipse at 50% 78%, rgba(255, 130, 50, 0.18), transparent 55%),
+      linear-gradient(180deg, #140b28 0%, #0b0617 55%, #05030b 100%);
+  }
+  .bg-fog {
+    position: absolute; inset: -12%;
+    mix-blend-mode: screen; filter: blur(46px);
+    background:
+      radial-gradient(ellipse at 18% 72%, rgba(122, 84, 214, 0.22), transparent 52%),
+      radial-gradient(ellipse at 82% 66%, rgba(255, 146, 66, 0.16), transparent 52%);
+    animation: fogDrift 26s ease-in-out infinite alternate;
+  }
+  .fog-b {
+    animation-duration: 38s;
+    animation-direction: alternate-reverse;
+    transform: rotate(180deg);
+    opacity: 0.7;
+    background:
+      radial-gradient(ellipse at 28% 62%, rgba(90, 170, 255, 0.12), transparent 55%),
+      radial-gradient(ellipse at 72% 40%, rgba(255, 196, 92, 0.13), transparent 55%);
+  }
+  @keyframes fogDrift {
+    from { transform: translate3d(-2.5%, 1%, 0) scale(1); }
+    to { transform: translate3d(2.5%, -1.5%, 0) scale(1.09); }
+  }
+  .bg-rays {
+    position: absolute; left: 50%; top: -14%;
+    width: min(72vw, 860px); height: 92vh;
+    transform: translateX(-50%);
+    background: conic-gradient(from 180deg at 50% 0%,
+      transparent 34%, rgba(255, 205, 120, 0.07) 44%,
+      rgba(255, 228, 168, 0.16) 50%, rgba(255, 205, 120, 0.07) 56%, transparent 66%);
+    filter: blur(16px); mix-blend-mode: screen;
+    animation: raysPulse 9s ease-in-out infinite;
+  }
+  @keyframes raysPulse {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 0.95; }
+  }
+  .bg-glow { position: absolute; border-radius: 50%; filter: blur(80px); mix-blend-mode: screen; }
+  .glow-a { width: 54vw; height: 54vw; left: -14vw; top: -16vw; background: radial-gradient(circle, rgba(124, 62, 255, 0.48), transparent 65%); animation: glowPulse 9s ease-in-out infinite; }
+  .glow-b { width: 48vw; height: 48vw; right: -12vw; bottom: -18vw; background: radial-gradient(circle, rgba(255, 146, 40, 0.4), transparent 65%); animation: glowPulse 11s ease-in-out infinite reverse; }
+  @keyframes glowPulse { 0%, 100% { opacity: .6; transform: scale(1); } 50% { opacity: .95; transform: scale(1.12); } }
   .bg-veil {
     position: absolute; inset: 0;
     background:
-      radial-gradient(ellipse at 50% 34%, rgba(26,8,56,0.0) 0%, rgba(8,5,20,0.55) 58%, rgba(3,2,8,0.94) 100%),
-      linear-gradient(180deg, rgba(4,2,10,0.72), rgba(4,2,10,0.12) 26%, rgba(4,2,10,0.22) 66%, rgba(4,2,10,0.9));
+      radial-gradient(ellipse at 50% 36%, rgba(8, 4, 18, 0) 0%, rgba(8, 4, 18, 0.34) 46%, rgba(4, 2, 10, 0.8) 78%, rgba(2, 1, 6, 0.96) 100%),
+      linear-gradient(180deg, rgba(4, 2, 10, 0.58) 0%, rgba(4, 2, 10, 0.05) 20%, rgba(4, 2, 10, 0.05) 58%, rgba(4, 2, 10, 0.78) 100%);
   }
-  .bg-glow { position: absolute; border-radius: 50%; filter: blur(70px); mix-blend-mode: screen; }
-  .glow-a { width: 52vw; height: 52vw; left: -10vw; top: -14vw; background: radial-gradient(circle, rgba(120,60,255,0.5), transparent 65%); animation: glowPulse 9s ease-in-out infinite; }
-  .glow-b { width: 46vw; height: 46vw; right: -10vw; bottom: -16vw; background: radial-gradient(circle, rgba(255,150,40,0.42), transparent 65%); animation: glowPulse 11s ease-in-out infinite reverse; }
-  @keyframes glowPulse { 0%, 100% { opacity: .65; transform: scale(1); } 50% { opacity: 1; transform: scale(1.12); } }
-  .magic-circle {
-    position: absolute; left: 50%; top: 46%; width: min(86vh, 86vw); height: min(86vh, 86vw);
-    transform: translate(-50%, -50%); opacity: .55;
-    filter: drop-shadow(0 0 14px rgba(255,200,90,0.35));
-  }
-  .mc-spin { transform-origin: 200px 200px; animation: mcSpin 80s linear infinite; }
-  .mc-spin-rev { transform-origin: 200px 200px; animation: mcSpin 120s linear infinite reverse; }
-  @keyframes mcSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   .embers { position: absolute; inset: 0; }
   .ember {
     position: absolute; bottom: -12px; border-radius: 50%;
@@ -2066,6 +2092,10 @@
     animation-timing-function: linear;
     animation-iteration-count: infinite;
   }
+  .ember:nth-child(3n) {
+    background: radial-gradient(circle, #e8dcff 0%, #a070ff 45%, rgba(120, 70, 255, 0) 75%);
+    box-shadow: 0 0 9px 2px rgba(160, 110, 255, 0.55);
+  }
   @keyframes emberRise {
     0% { transform: translate(0, 0) scale(0.7); opacity: 0; }
     8% { opacity: .9; }
@@ -2073,40 +2103,75 @@
     100% { transform: translate(var(--drift, 0px), -104vh) scale(0.25); opacity: 0; }
   }
 
-  .menu-content { position: relative; z-index: 1; max-width: 1120px; margin: 0 auto; padding: 40px 24px 64px; }
-  .menu-header { text-align: center; margin-bottom: 30px; }
-  .title-ornament { color: #d8a84a; letter-spacing: .7em; font-size: .8rem; text-shadow: 0 0 12px rgba(255,180,60,.7); margin-bottom: 10px; }
+  .menu-content { position: relative; z-index: 1; max-width: 1040px; margin: 0 auto; padding: 46px 24px 72px; }
+  .menu-header { position: relative; text-align: center; margin: 0 0 6px; padding: 6px 0 2px; }
+  .menu-header::before {
+    content: ''; position: absolute; left: 50%; top: 42%; z-index: -1;
+    width: min(820px, 94vw); height: 240px; transform: translate(-50%, -50%);
+    background: radial-gradient(ellipse at center, rgba(255, 178, 64, 0.24) 0%, rgba(160, 90, 255, 0.12) 42%, transparent 70%);
+    filter: blur(10px); pointer-events: none;
+    animation: headerHalo 7s ease-in-out infinite;
+  }
+  @keyframes headerHalo { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
+  .title-ornament {
+    display: flex; align-items: center; justify-content: center; gap: 16px;
+    color: #e8bd62; letter-spacing: .5em; font-size: .82rem;
+    text-shadow: 0 0 14px rgba(255, 184, 66, .85), 0 1px 2px rgba(0,0,0,.8);
+    margin-bottom: 14px;
+  }
+  .title-ornament span {
+    display: block; height: 1px; width: min(140px, 22vw);
+    background: linear-gradient(90deg, transparent, rgba(232, 189, 98, 0.75), transparent);
+  }
+  .title-ornament b { font-weight: 400; transform: translateY(-1px); }
   .menu h1 {
+    position: relative;
     font-family: Georgia, 'Palatino Linotype', 'Times New Roman', serif;
-    font-size: clamp(2.2rem, 5.4vw, 4.2rem);
-    letter-spacing: .14em;
-    margin: 0 0 8px;
-    background: linear-gradient(180deg, #fff6c8 0%, #ffd86a 40%, #c98a22 75%, #ffdf8a 100%);
+    font-size: clamp(2.4rem, 6.2vw, 4.8rem);
+    letter-spacing: .15em;
+    line-height: 1.02;
+    margin: 0 0 12px;
+    background: linear-gradient(180deg, #fffbe0 0%, #ffe089 32%, #f0a52e 62%, #bd7c16 80%, #ffe49a 100%);
     -webkit-background-clip: text; background-clip: text; color: transparent;
-    filter: drop-shadow(0 2px 0 rgba(60,25,0,.85)) drop-shadow(0 0 22px rgba(255,170,50,.45));
+    filter: drop-shadow(0 3px 0 rgba(38, 14, 0, .9)) drop-shadow(0 0 26px rgba(255, 160, 40, .55)) drop-shadow(0 0 50px rgba(150, 70, 255, .25));
     font-weight: 700;
+    animation: titleGlow 6s ease-in-out infinite;
+  }
+  @keyframes titleGlow {
+    0%, 100% { filter: drop-shadow(0 3px 0 rgba(38, 14, 0, .9)) drop-shadow(0 0 22px rgba(255, 160, 40, .45)) drop-shadow(0 0 42px rgba(150, 70, 255, .2)); }
+    50% { filter: drop-shadow(0 3px 0 rgba(38, 14, 0, .9)) drop-shadow(0 0 34px rgba(255, 186, 70, .7)) drop-shadow(0 0 64px rgba(160, 80, 255, .38)); }
   }
   .subtitle {
-    margin: 0; color: #d9c9a4; font-style: italic;
-    font-size: clamp(.85rem, 1.5vw, 1.05rem);
-    text-shadow: 0 1px 4px rgba(0,0,0,.9); letter-spacing: .04em;
+    margin: 0; color: #e0d0aa; font-style: italic;
+    font-size: clamp(.78rem, 1.35vw, .98rem);
+    text-shadow: 0 1px 4px rgba(0,0,0,.95);
+    letter-spacing: .12em;
+  }
+  .tagline {
+    margin: 10px 0 0;
+    font-size: clamp(.72rem, 1.15vw, .84rem);
+    letter-spacing: .28em; text-transform: uppercase;
+    color: #bda77c;
+    text-shadow: 0 0 14px rgba(255, 170, 70, .35), 0 1px 3px rgba(0,0,0,.9);
   }
 
   .scroll-panel {
     position: relative;
-    margin: 34px 0 0;
-    padding: 26px 34px 28px;
+    margin: 38px 0 0;
+    padding: 28px 34px 30px;
     color: #2b1a0b;
     border-radius: 3px;
     background:
-      radial-gradient(ellipse at 20% 0%, rgba(255,248,220,.55), transparent 55%),
-      radial-gradient(ellipse at 85% 100%, rgba(120,70,20,.25), transparent 55%),
-      repeating-linear-gradient(180deg, rgba(90,55,20,.05) 0 2px, transparent 2px 6px),
-      linear-gradient(180deg, #ecd9ad 0%, #e2c893 45%, #d4b67c 100%);
+      radial-gradient(ellipse at 50% -12%, rgba(255, 232, 180, .38), transparent 58%),
+      radial-gradient(ellipse at 50% 112%, rgba(52, 24, 4, .38), transparent 62%),
+      repeating-linear-gradient(180deg, rgba(90,55,20,.055) 0 2px, transparent 2px 6px),
+      linear-gradient(180deg, #e6cd9b 0%, #d7b880 48%, #c09d62 100%);
     box-shadow:
-      inset 0 0 46px rgba(110,65,20,.42),
-      inset 0 0 6px rgba(60,30,5,.5),
-      0 14px 34px rgba(0,0,0,.62);
+      inset 0 0 64px rgba(70, 34, 8, .55),
+      inset 0 0 10px rgba(30, 12, 0, .55),
+      0 18px 42px rgba(0, 0, 0, .72),
+      0 0 0 1px rgba(255, 214, 140, .14),
+      0 0 38px rgba(255, 170, 70, .10);
   }
   .scroll-panel::before,
   .scroll-panel::after {
@@ -2125,7 +2190,25 @@
     border-bottom: 2px solid rgba(90,40,10,.35); padding-bottom: 8px;
   }
 
-  .scenarios { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 30px 22px; margin-top: 18px; }
+  .menu .hero-stage {
+    position: relative;
+    height: clamp(280px, 44vh, 460px);
+    background: transparent; border: none; border-radius: 0; padding: 0; margin: 0;
+    display: flex; align-items: flex-end; justify-content: center;
+    pointer-events: none;
+  }
+  .hero-caption {
+    display: flex; align-items: center; gap: 14px;
+    margin-bottom: 6px;
+    color: #e2c48a; font-size: .74rem; letter-spacing: .26em; text-transform: uppercase;
+    text-shadow: 0 0 16px rgba(255, 170, 60, .55), 0 1px 4px rgba(0,0,0,.95);
+    animation: heroHint 3.2s ease-in-out infinite;
+  }
+  .hero-caption-line { display: block; width: min(120px, 16vw); height: 1px; background: linear-gradient(90deg, transparent, rgba(226, 196, 138, .6), transparent); }
+  .hero-caption-chevron { font-size: .8rem; transform: translateY(-1px); }
+  @keyframes heroHint { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
+
+  .menu .scenarios { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 30px 22px; margin-top: 18px; background: transparent; border: none; padding: 0; }
   .menu .scenario-card {
     position: relative;
     text-align: left;
@@ -2136,11 +2219,12 @@
     padding: 22px 24px 26px;
     font-family: Georgia, 'Palatino Linotype', 'Times New Roman', serif;
     background:
-      radial-gradient(ellipse at 25% 0%, rgba(255,250,225,.55), transparent 55%),
-      repeating-linear-gradient(180deg, rgba(90,55,20,.05) 0 2px, transparent 2px 6px),
-      linear-gradient(180deg, #eeddb4 0%, #e0c68f 55%, #cdb07a 100%);
-    box-shadow: inset 0 0 30px rgba(110,65,20,.38), 0 10px 24px rgba(0,0,0,.55);
-    transition: transform .18s ease, box-shadow .18s ease;
+      radial-gradient(ellipse at 25% 0%, rgba(255,250,225,.48), transparent 55%),
+      radial-gradient(ellipse at 80% 110%, rgba(52, 24, 4, .3), transparent 60%),
+      repeating-linear-gradient(180deg, rgba(90,55,20,.055) 0 2px, transparent 2px 6px),
+      linear-gradient(180deg, #e9d6a8 0%, #dcbf86 55%, #c4a468 100%);
+    box-shadow: inset 0 0 34px rgba(100, 58, 16, .45), 0 12px 28px rgba(0,0,0,.6), 0 0 22px rgba(255, 150, 50, .06);
+    transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
   }
   .menu .scenario-card::before,
   .menu .scenario-card::after {
@@ -2150,13 +2234,14 @@
   }
   .menu .scenario-card::before { top: -9px; }
   .menu .scenario-card::after { bottom: -9px; }
-  .menu .scenario-card:hover { transform: translateY(-3px); box-shadow: inset 0 0 30px rgba(110,65,20,.3), 0 16px 30px rgba(0,0,0,.65); }
+  .menu .scenario-card:hover { transform: translateY(-4px); box-shadow: inset 0 0 30px rgba(110,65,20,.34), 0 18px 34px rgba(0,0,0,.7), 0 0 26px rgba(255, 170, 70, .18); }
   .menu .scenario-card.active {
     background:
-      radial-gradient(ellipse at 25% 0%, rgba(255,252,235,.7), transparent 55%),
+      radial-gradient(ellipse at 25% 0%, rgba(255,252,235,.62), transparent 55%),
+      radial-gradient(ellipse at 80% 110%, rgba(52, 24, 4, .22), transparent 60%),
       repeating-linear-gradient(180deg, rgba(90,55,20,.05) 0 2px, transparent 2px 6px),
-      linear-gradient(180deg, #f6e8c4 0%, #ecd49c 55%, #ddbf85 100%);
-    box-shadow: inset 0 0 34px rgba(160,100,30,.35), 0 0 0 2px #c9972e, 0 0 26px rgba(255,190,70,.45), 0 14px 30px rgba(0,0,0,.65);
+      linear-gradient(180deg, #f2e2b8 0%, #e6cc94 55%, #d2b477 100%);
+    box-shadow: inset 0 0 34px rgba(160,100,30,.38), 0 0 0 2px #d6a237, 0 0 30px rgba(255, 180, 60, .55), 0 0 70px rgba(255, 150, 40, .18), 0 16px 32px rgba(0,0,0,.7);
   }
   .menu .scenario-card h2 { margin: 0 0 8px; font-size: 1.16rem; color: #7a1f0c; letter-spacing: .04em; }
   .menu .scenario-card p { margin: 0 0 8px; font-size: .86rem; line-height: 1.4; color: #3d2a14; }

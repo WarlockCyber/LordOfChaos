@@ -58,7 +58,7 @@ try {
   console.log('menu title:', (await page.textContent('h1'))?.trim());
 
   await page.click('button.primary');
-  await page.waitForSelector('canvas');
+  await page.waitForSelector('.map canvas');
   await page.waitForFunction(() => window.__locModelsReady === true, { timeout: 20000 });
   await sleep(800);
   await page.waitForTimeout(600);
@@ -154,7 +154,7 @@ try {
 
   // Continue the autosave: the game resumes on round 2 with a fresh canvas.
   await page.click('.continue-btn:has-text("Продолжить")');
-  await page.waitForSelector('canvas');
+  await page.waitForSelector('.map canvas');
   await page.waitForFunction(() => window.__locModelsReady === true, { timeout: 20000 });
   await sleep(700);
   const restored = (await page.textContent('.topline'))?.replace(/\s+/g, ' ').trim() ?? '';
@@ -173,7 +173,7 @@ try {
   console.log('bad import message:', badMsg);
   if (!/JSON/.test(badMsg)) errors.push('corrupted import did not show an error');
   await page.setInputFiles('input.file-input', '/tmp/loc-import.json');
-  await page.waitForSelector('canvas');
+  await page.waitForSelector('.map canvas');
   await sleep(700);
   const imported = (await page.textContent('.topline'))?.replace(/\s+/g, ' ').trim() ?? '';
   console.log('imported:', imported);
@@ -184,7 +184,7 @@ try {
   await page.click('.scenario-card:has-text("Slayer")');
   await page.locator('label:has-text("Вид") select').selectOption('flat');
   await page.click('button.primary');
-  await page.waitForSelector('canvas');
+  await page.waitForSelector('.map canvas');
   await sleep(600);
   await page.screenshot({ path: 'screenshots/05-dungeon.png' });
   console.log('dungeon started:', (await page.textContent('.topline'))?.replace(/\s+/g, ' ').trim());
@@ -193,7 +193,7 @@ try {
   await page.goto(URL, { waitUntil: 'networkidle' });
   await page.click('.scenario-card:has-text("Ragaril")');
   await page.click('button.primary');
-  await page.waitForSelector('canvas');
+  await page.waitForSelector('.map canvas');
   await sleep(600);
   await page.click('button:has-text("Завершить ход")');
   await sleep(1800);
@@ -213,7 +213,7 @@ try {
   if (!/Первое поручение/.test(briefingText)) errors.push('story briefing has no mission title');
   await page.screenshot({ path: 'screenshots/08-story-briefing.png' });
   await page.click('button:has-text("Начать миссию")');
-  await page.waitForSelector('canvas');
+  await page.waitForSelector('.map canvas');
   await page.waitForFunction(() => window.__locModelsReady === true, { timeout: 40000 });
   await sleep(800);
   const hasDialogue = (await page.locator('.dialogue-modal').count()) > 0;
