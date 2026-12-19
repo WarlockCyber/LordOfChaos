@@ -1,4 +1,4 @@
-import { distance } from './map';
+import { distance, inBounds } from './map';
 import { TERRAIN } from './terrain';
 import type { GameState, Unit } from './types';
 
@@ -9,12 +9,10 @@ export interface Pos {
   y: number;
 }
 
+/** Terrain at a map cell. Outside the bounded map square is an impassable wall. */
 export function cellOf(state: GameState, x: number, y: number) {
-  const w = state.width;
-  const h = state.height;
-  const wx = ((x % w) + w) % w;
-  const wy = ((y % h) + h) % h;
-  return state.terrain[wy * w + wx];
+  if (!inBounds(state.width, state.height, x, y)) return 'wall';
+  return state.terrain[y * state.width + x];
 }
 
 export function unitAt(state: GameState, x: number, y: number): Unit | undefined {
@@ -25,7 +23,7 @@ export function unitAt(state: GameState, x: number, y: number): Unit | undefined
 export type LosMask = 1 | 16;
 
 /**
- * Line from (x0,y0) to (x1,y1) on the torus, checking intermediate cells
+ * Line from (x0,y0) to (x1,y1) on the bounded map, checking intermediate cells
  * (start and target excluded) against the LOS criteria. Mirrors the original
  * Bresenham-style routine.
  */
@@ -39,9 +37,8 @@ export function hasLineOfSight(
 ): boolean {
   let ax = x0;
   let ay = y0;
-  // Shortest wrapped delta.
-  const dx = ((x1 - x0 + state.width * 1.5) % state.width) - state.width * 0.5;
-  const dy = ((y1 - y0 + state.height * 1.5) % state.height) - state.height * 0.5;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
   const adx = Math.abs(dx);
   const ady = Math.abs(dy);
   const sx = Math.sign(dx);
@@ -90,11 +87,10 @@ export function visionRange(unit: Unit): number {
 }
 
 export function inVisionRange(unit: Unit, x: number, y: number, state: GameState): boolean {
+  if (!inBounds(state.width, state.height, x, y)) return false;
   const R = visionRange(unit);
-  const ax = Math.abs(unit.x - x);
-  const ay = Math.abs(unit.y - y);
-  const dx = Math.min(ax, state.width - ax);
-  const dy = Math.min(ay, state.height - ay);
+  const dx = Math.abs(unit.x - x);
+  const dy = Math.abs(unit.y - y);
   if (2 * dx >= R || 2 * dy >= R) return false;
   return 2 * Math.max(dx, dy) + Math.min(dx, dy) < R;
 }
@@ -116,10 +112,8 @@ export function canSeeUnit(
     return false;
   }
   if (eyePos) {
-    const ax = Math.abs(ox - target.x);
-    const ay = Math.abs(oy - target.y);
-    const dx = Math.min(ax, state.width - ax);
-    const dy = Math.min(ay, state.height - ay);
+    const dx = Math.abs(ox - target.x);
+    const dy = Math.abs(oy - target.y);
     if (2 * Math.max(dx, dy) + Math.min(dx, dy) >= 3 * 1 + 10) {
       // caller passes eye range through eyePos only for magic eye; see below
     }

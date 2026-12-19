@@ -29,12 +29,12 @@ export function idx(grid: { width: number }, x: number, y: number): number {
   return y * grid.width + x;
 }
 
-/** Torus-wrapped coordinate. */
-export function wrap(v: number, size: number): number {
-  return ((v % size) + size) % size;
+/** Whether a cell lies inside the bounded map square. */
+export function inBounds(width: number, height: number, x: number, y: number): boolean {
+  return x >= 0 && y >= 0 && x < width && y < height;
 }
 
-/** Distance D = 2*max(dx,dy) + min(dx,dy) with wrap-around. */
+/** Distance D = 2*max(dx,dy) + min(dx,dy) on a bounded square map (no wrap). */
 export function distance(
   w: number,
   h: number,
@@ -43,9 +43,9 @@ export function distance(
   x2: number,
   y2: number,
 ): number {
-  const ax = Math.abs(x1 - x2);
-  const ay = Math.abs(y1 - y2);
-  const dx = Math.min(ax, w - ax);
-  const dy = Math.min(ay, h - ay);
+  void w;
+  void h;
+  const dx = Math.abs(x1 - x2);
+  const dy = Math.abs(y1 - y2);
   return 2 * Math.max(dx, dy) + Math.min(dx, dy);
 }

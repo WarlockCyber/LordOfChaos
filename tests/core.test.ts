@@ -1,22 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, endTurn, castSpell, moveUnit, reachableTiles, aiTakeTurn, startPlayerTurn } from '../src/core/state';
-import { distance, wrap } from '../src/core/map';
+import { canSeeUnit, cellOf } from '../src/core/visibility';
+import { distance, inBounds } from '../src/core/map';
 import { SPELL_IDS, SPELLS, spellRange } from '../src/core/spells';
 import { CREATURES } from '../src/core/creatures';
 import { TERRAIN } from '../src/core/terrain';
 
 describe('core geometry', () => {
-  it('computes the Gollop distance D = 2*max + min with wrap-around', () => {
+  it('computes the Gollop distance D = 2*max + min on a bounded square (no wrap-around)', () => {
     expect(distance(36, 36, 0, 0, 1, 0)).toBe(2);
     expect(distance(36, 36, 0, 0, 0, 1)).toBe(2);
     expect(distance(36, 36, 0, 0, 3, 3)).toBe(9);
-    expect(distance(36, 36, 0, 0, 35, 0)).toBe(2);
+    // Opposite edges are far apart: the field does not wrap.
+    expect(distance(36, 36, 0, 0, 35, 0)).toBe(70);
+    expect(distance(36, 36, 0, 0, 0, 35)).toBe(70);
+    expect(distance(36, 36, 35, 35, 0, 0)).toBe(105);
     expect(distance(36, 36, 0, 0, 18, 18)).toBe(54);
   });
 
-  it('wraps coordinates', () => {
-    expect(wrap(-1, 36)).toBe(35);
-    expect(wrap(37, 36)).toBe(1);
+  it('keeps coordinates inside the bounded map square', () => {
+    expect(inBounds(36, 36, 0, 0)).toBe(true);
+    expect(inBounds(36, 36, 35, 35)).toBe(true);
+    expect(inBounds(36, 36, -1, 0)).toBe(false);
+    expect(inBounds(36, 36, 36, 0)).toBe(false);
   });
 });
 
@@ -93,6 +99,97 @@ describe('movement', () => {
     const res = moveUnit(s, w2.id, w2.x + 1, w2.y);
     expect(res.ok).toBe(false);
     expect(w2.x).toBe(before.x);
+  });
+});
+
+describe('bounded map (no wrap-around)', () => {
+  it('does not let a unit leave the square from an edge cell', () => {
+    const s = createGame('many_coloured_land', 1, { players: 2 });
+    const w = s.units.find((u) => u.owner === 1)!;
+    // Clear a pocket around the top-left corner and put the wizard there.
+    for (let y = 0; y <= 4; y++) for (let x = 0; x <= 4; x++) s.terrain[y * 36 + x] = 'grass';
+    for (const u of s.units) if (u.id !== w.id && u.x <= 4 && u.y <= 4) { u.x = 20; u.y = 20; }
+    w.x = 0;
+    w.y = 0;
+    w.ap = 34;
+    w.stamina = 34;
+    const reach = reachableTiles(s, w);
+    // No reachable cell wraps to the opposite edge.
+    for (const node of reach.values()) {
+      expect(node.x).toBeGreaterThanOrEqual(0);
+      expect(node.y).toBeGreaterThanOrEqual(0);
+      expect(node.x).toBeLessThan(36);
+      expect(node.y).toBeLessThan(36);
+    }
+    expect(reach.has(35 * 36 + 0)).toBe(false);
+    expect(reach.has(0 * 36 + 35)).toBe(false);
+    expect(moveUnit(s, w.id, -1, 0).ok).toBe(false);
+    expect(moveUnit(s, w.id, 0, -1).ok).toBe(false);
+    expect(moveUnit(s, w.id, 36, 0).ok).toBe(false);
+    expect(w.x).toBe(0);
+    expect(w.y).toBe(0);
+  });
+
+  it('treats cells outside the square as impassable and cannot see across the edge', () => {
+    const s = createGame('many_coloured_land', 2, { players: 2 });
+    const w = s.units.find((u) => u.owner === 1)!;
+    const e = s.units.find((u) => u.owner === 2)!;
+    w.x = 0;
+    w.y = 0;
+    e.x = 35;
+    e.y = 0;
+    expect(cellOf(s, -1, 0)).toBe('wall');
+    expect(cellOf(s, 36, 0)).toBe('wall');
+    expect(cellOf(s, 0, -1)).toBe('wall');
+    expect(cellOf(s, 0, 36)).toBe('wall');
+    expect(canSeeUnit(s, w, e)).toBe(false);
+  });
+
+  it('rejects spell targets outside the square and does not wrap area effects', () => {
+    const s = createGame('many_coloured_land', 3, { players: 1, ai: false });
+    s.units = s.units.filter((u) => u.owner === 1);
+    const w = s.units[0];
+    for (let y = 0; y < 36; y++) for (let x = 0; x < 36; x++) s.terrain[y * 36 + x] = 'grass';
+    w.x = 2;
+    w.y = 2;
+    w.ap = 34;
+    w.mana = 80;
+    w.spellLevels![SPELL_IDS.indexOf('magic_bolt')] = 3;
+    w.spellLevels![SPELL_IDS.indexOf('flood')] = 2;
+    expect(castSpell(s, w.id, 'magic_bolt', -1, 2).ok).toBe(false);
+    expect(castSpell(s, w.id, 'magic_bolt', 36, 2).ok).toBe(false);
+    expect(castSpell(s, w.id, 'magic_bolt', 2, 100).ok).toBe(false);
+    expect(w.ap).toBe(34);
+    expect(w.mana).toBe(80);
+
+    // Flood at (1,1): radius L+3 = 5. On a torus the wave would also reach the
+    // far edge (34..35); on a bounded map those cells must stay grass.
+    const res = castSpell(s, w.id, 'flood', 1, 1);
+    expect(res.ok).toBe(true);
+    expect(s.terrain[1 * 36 + 1]).toBe('water');
+    for (let y = 0; y < 36; y++) {
+      for (let x = 30; x < 36; x++) {
+        expect(s.terrain[y * 36 + x], `wrapped cell ${x},${y}`).toBe('grass');
+      }
+    }
+  });
+
+  it('keeps an inaccurate teleport inside the map near the edge', () => {
+    const s = createGame('many_coloured_land', 4, { players: 2 });
+    s.units = s.units.filter((u) => u.owner === 1);
+    const w = s.units[0];
+    for (let y = 0; y < 36; y++) for (let x = 0; x < 36; x++) s.terrain[y * 36 + x] = 'grass';
+    w.x = 5;
+    w.y = 0;
+    w.ap = 34;
+    w.mana = 80;
+    w.spellLevels![SPELL_IDS.indexOf('teleport')] = 1;
+    const res = castSpell(s, w.id, 'teleport', 0, 1);
+    expect(res.ok).toBe(true);
+    expect(w.x).toBeGreaterThanOrEqual(0);
+    expect(w.y).toBeGreaterThanOrEqual(0);
+    expect(w.x).toBeLessThan(36);
+    expect(w.y).toBeLessThan(36);
   });
 });
 

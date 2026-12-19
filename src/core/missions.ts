@@ -1238,7 +1238,8 @@ export function validateMissions(): string[] {
     try {
       const grid = parseMap(m.terrain);
       if (grid.width !== 36 || grid.height !== 36) errors.push(`${m.id}: map size ${grid.width}x${grid.height}`);
-      const ch = (x: number, y: number): string => m.terrain[((y % 36) + 36) % 36][((x % 36) + 36) % 36];
+      const ch = (x: number, y: number): string =>
+        x < 0 || y < 0 || x >= 36 || y >= 36 ? ' ' : m.terrain[y][x];
       if (!passable.has(ch(m.start.x, m.start.y))) errors.push(`${m.id}: start cell blocked (${m.start.x},${m.start.y})`);
       for (const s of m.spawns) {
         if (!passable.has(ch(s.x, s.y))) errors.push(`${m.id}: spawn ${s.defId} blocked (${s.x},${s.y})`);

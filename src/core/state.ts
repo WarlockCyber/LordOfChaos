@@ -11,7 +11,7 @@ import {
 } from './combat';
 import { ITEMS } from './items';
 import { ALCHEMY_AP, alchemyManaFor } from './alchemy';
-import { distance, parseMap, wrap } from './map';
+import { distance, inBounds, parseMap } from './map';
 import { createRng, type Rng } from './rng';
 import { getScenario } from './scenarios';
 import { SPELLS, SPELL_IDS, spellRange } from './spells';
@@ -200,8 +200,8 @@ function makeCreature(
     defId: def.id,
     name: def.name,
     owner,
-    x: wrap(x, state.width),
-    y: wrap(y, state.height),
+    x,
+    y,
     apGround: def.apGround,
     apFly: def.apFly,
     stamina: def.stamina,
@@ -666,8 +666,9 @@ function checkBossPhase(state: GameState): void {
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       if (dx === 0 && dy === 0) continue;
-      const nx = wrap(boss.x + dx, state.width);
-      const ny = wrap(boss.y + dy, state.height);
+      const nx = boss.x + dx;
+      const ny = boss.y + dy;
+      if (!inBounds(state.width, state.height, nx, ny)) continue;
       if (unitAt(state, nx, ny)) continue;
       if (TERRAIN[cellOf(state, nx, ny)].moveCost === 255) continue;
       free.push({ x: nx, y: ny });
@@ -950,7 +951,10 @@ function neighborCells(state: GameState, x: number, y: number): { x: number; y: 
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       if (dx === 0 && dy === 0) continue;
-      out.push({ x: wrap(x + dx, state.width), y: wrap(y + dy, state.height) });
+      const nx = x + dx;
+      const ny = y + dy;
+      if (!inBounds(state.width, state.height, nx, ny)) continue;
+      out.push({ x: nx, y: ny });
     }
   }
   return out;
@@ -1131,8 +1135,9 @@ export function reachableTiles(state: GameState, unit: Unit): Map<number, Reacha
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
         if (dx === 0 && dy === 0) continue;
-        const nx = wrap(cur.x + dx, state.width);
-        const ny = wrap(cur.y + dy, state.height);
+        const nx = cur.x + dx;
+        const ny = cur.y + dy;
+        if (!inBounds(state.width, state.height, nx, ny)) continue;
         const nKey = ny * state.width + nx;
         const occupant = unitAt(state, nx, ny);
         if (
@@ -1216,8 +1221,7 @@ export function moveUnit(state: GameState, unitId: number, tx: number, ty: numbe
 
 /** Shared movement routine: used by players and by neutral creatures. */
 function moveUnitCore(state: GameState, unit: Unit, tx: number, ty: number): ActionResult {
-  tx = wrap(tx, state.width);
-  ty = wrap(ty, state.height);
+  if (!inBounds(state.width, state.height, tx, ty)) return fail('За пределами карты.');
   if (unit.x === tx && unit.y === ty) return ok();
   const reach = reachableTiles(state, unit);
   const dest = reach.get(ty * state.width + tx);
@@ -1513,8 +1517,9 @@ export function adjacentCauldron(state: GameState, unit: Unit): { x: number; y: 
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       if (dx === 0 && dy === 0) continue;
-      const x = wrap(unit.x + dx, state.width);
-      const y = wrap(unit.y + dy, state.height);
+      const x = unit.x + dx;
+      const y = unit.y + dy;
+      if (!inBounds(state.width, state.height, x, y)) continue;
       if (state.terrain[y * state.width + x] === 'cauldron') return { x, y };
     }
   }
@@ -1637,8 +1642,9 @@ export function dismountUnit(state: GameState, riderId: number): ActionResult {
   for (let dy = -1; dy <= 1 && !dest; dy++) {
     for (let dx = -1; dx <= 1 && !dest; dx++) {
       if (dx === 0 && dy === 0) continue;
-      const nx = wrap(rider.x + dx, state.width);
-      const ny = wrap(rider.y + dy, state.height);
+      const nx = rider.x + dx;
+      const ny = rider.y + dy;
+      if (!inBounds(state.width, state.height, nx, ny)) continue;
       if (unitAt(state, nx, ny)) continue;
       const def = TERRAIN[cellOf(state, nx, ny)];
       if (def.moveCost === 255) continue;
@@ -1716,8 +1722,9 @@ function freeNeighbors(state: GameState, x: number, y: number): { x: number; y: 
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       if (dx === 0 && dy === 0) continue;
-      const nx = wrap(x + dx, state.width);
-      const ny = wrap(y + dy, state.height);
+      const nx = x + dx;
+      const ny = y + dy;
+      if (!inBounds(state.width, state.height, nx, ny)) continue;
       if (unitAt(state, nx, ny)) continue;
       const def = TERRAIN[cellOf(state, nx, ny)];
       if (def.moveCost === 255) continue;
@@ -1776,8 +1783,7 @@ export function castSpell(
   if (needsTarget && !hasTarget) return fail('Нужна цель.');
   let D = 0;
   if (hasTarget) {
-    tx = wrap(tx!, state.width);
-    ty = wrap(ty!, state.height);
+    if (!inBounds(state.width, state.height, tx!, ty!)) return fail('Цель за пределами карты.');
     D = distance(state.width, state.height, caster.x, caster.y, tx, ty);
     if (D > range) return fail('Цель вне радиуса.');
   }
@@ -1919,8 +1925,9 @@ export function castSpell(
       let changed = 0;
       for (let dy = -radius; dy <= radius; dy++) {
         for (let dx = -radius; dx <= radius; dx++) {
-          const nx = wrap(tx! + dx, state.width);
-          const ny = wrap(ty! + dy, state.height);
+          const nx = tx! + dx;
+          const ny = ty! + dy;
+          if (!inBounds(state.width, state.height, nx, ny)) continue;
           const dd = distance(state.width, state.height, tx!, ty!, nx, ny);
           if (dd > radius) continue;
           const def = TERRAIN[cellOf(state, nx, ny)];
@@ -2035,8 +2042,8 @@ export function castSpell(
       let destY = ty!;
       if (D >= 2 * level) {
         const n = Math.floor((D - 2 * level) / 2) + 1;
-        destX = wrap(destX + rollDice(state, n) - Math.floor(n / 2), state.width);
-        destY = wrap(destY + rollDice(state, n) - Math.floor(n / 2), state.height);
+        destX = Math.max(0, Math.min(state.width - 1, destX + rollDice(state, n) - Math.floor(n / 2)));
+        destY = Math.max(0, Math.min(state.height - 1, destY + rollDice(state, n) - Math.floor(n / 2)));
         const occupant = unitAt(state, destX, destY);
         const def = TERRAIN[cellOf(state, destX, destY)];
         if (occupant || def.moveCost === 255) {
