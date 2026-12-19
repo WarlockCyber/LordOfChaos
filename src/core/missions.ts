@@ -36,6 +36,8 @@ export interface MissionDef {
   story?: string;
   enemyName: string;
   terrain: string[];
+  /** Hidden stash cell (mission levels): revealed by the secret scroll. */
+  cache: { x: number; y: number };
   start: { x: number; y: number };
   portals: { x: number; y: number }[];
   portalBase: number;
@@ -94,6 +96,35 @@ class MB {
   }
 }
 
+
+/** Ruined wall fragment: straight wall with gaps (indices along the line stay open). */
+function ruin(m: MB, x0: number, y0: number, x1: number, y1: number, gaps: number[] = []): void {
+  const dx = Math.sign(x1 - x0);
+  const dy = Math.sign(y1 - y0);
+  const len = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) + 1;
+  for (let i = 0; i < len; i++) {
+    if (gaps.includes(i)) continue;
+    m.set(x0 + dx * i, y0 + dy * i, '#');
+  }
+}
+
+/** Battle debris / rubble rocks. */
+function debris(m: MB, cells: [number, number][], ch = 'R'): void {
+  for (const [x, y] of cells) m.set(x, y, ch);
+}
+
+/** Overgrown patches (tall grass) marking old battlefields and ruins. */
+function weeds(m: MB, cells: [number, number][]): void {
+  for (const [x, y] of cells) m.set(x, y, '"');
+}
+
+/** Stone paving / ruined floor patch. */
+function paving(m: MB, x0: number, y0: number, x1: number, y1: number, ch = '.'): void {
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) m.set(x, y, ch);
+  }
+}
+
 function mission1(): string[] {
   const m = new MB(36, 36, 'g');
   m.hline(6, 20, 18, 'r');
@@ -105,6 +136,16 @@ function mission1(): string[] {
   m.rect(24, 17, 26, 19, '.');
   m.set(25, 18, 'd');
   m.set(25, 19, '.');
+  // Ruins and battle traces: a ruined farmstead in the north-west with a
+  // hidden stash, and debris of an old skirmish in the south-west.
+  paving(m, 4, 8, 8, 12, '.');
+  ruin(m, 4, 8, 8, 8, [2]);
+  ruin(m, 4, 8, 4, 12, [2]);
+  ruin(m, 8, 10, 8, 12, []);
+  ruin(m, 4, 12, 8, 12, [1, 3]);
+  weeds(m, [[5, 9], [7, 11], [6, 11]]);
+  debris(m, [[10, 26], [11, 27], [13, 26], [15, 29], [9, 30], [14, 31], [30, 17], [31, 20], [29, 25]]);
+  weeds(m, [[10, 28], [12, 29], [14, 27], [16, 30], [8, 32], [30, 21], [31, 23]]);
   return m.rowsOut();
 }
 
@@ -120,6 +161,17 @@ function mission2(): string[] {
   }
   m.set(18, 16, 'r');
   m.set(22, 16, 'r');
+  // Ambush site on the road: churned ground, rubble and discarded gear.
+  debris(m, [[9, 14], [10, 15], [12, 13], [13, 14], [14, 15], [16, 18], [18, 19], [19, 14], [15, 19], [11, 19]]);
+  weeds(m, [[8, 13], [10, 13], [12, 15], [14, 14], [16, 14], [17, 18], [17, 19], [19, 19], [9, 17], [8, 18]]);
+  // Ruined waystation in the south-east: a hidden stash under the broken roof.
+  paving(m, 29, 22, 32, 24, '.');
+  ruin(m, 28, 21, 33, 21, [1, 4]);
+  ruin(m, 28, 21, 28, 25, [2]);
+  ruin(m, 33, 23, 33, 25, []);
+  ruin(m, 28, 25, 33, 25, [1, 3]);
+  debris(m, [[29, 20], [33, 22], [27, 26], [34, 24]]);
+  weeds(m, [[30, 22], [32, 24], [8, 11], [28, 10], [31, 19]]);
   return m.rowsOut();
 }
 
@@ -138,6 +190,16 @@ function mission3(): string[] {
   m.vline(18, 17, 23, '#');
   m.set(18, 15, 'd');
   m.set(18, 16, 'd');
+  // Rubble at the cliff foot, a ruined outbuilding on the west side (stash)
+  // and an old battlefield on the east.
+  debris(m, [[3, 7], [4, 7], [9, 7], [28, 7], [31, 7], [32, 8], [4, 27], [5, 28], [8, 28], [27, 27], [29, 28], [32, 27], [29, 15], [30, 16], [27, 18], [31, 19], [28, 21], [33, 17], [26, 13]]);
+  weeds(m, [[6, 8], [10, 7], [26, 8], [30, 9], [3, 26], [7, 27], [28, 28], [31, 26], [28, 14], [30, 18], [32, 16], [27, 20], [32, 21]]);
+  paving(m, 2, 13, 7, 18, '.');
+  ruin(m, 2, 13, 7, 13, [2, 5]);
+  ruin(m, 2, 13, 2, 18, [2]);
+  ruin(m, 7, 15, 7, 18, [0]);
+  ruin(m, 2, 18, 7, 18, [1, 4]);
+  weeds(m, [[3, 14], [6, 17]]);
   return m.rowsOut();
 }
 
@@ -148,6 +210,23 @@ function mission4(): string[] {
   m.rect(16, 13, 20, 17, '.');
   // Path through the bog.
   m.hline(5, 9, 18, 'r');
+  // A drowned hut on the island's south-west edge (stash), old ruins in the
+  // north-east swamp and marsh pools in the far corners.
+  paving(m, 10, 16, 13, 21, '.');
+  ruin(m, 10, 16, 13, 16, [1]);
+  ruin(m, 10, 16, 10, 21, [2]);
+  ruin(m, 13, 18, 13, 21, []);
+  ruin(m, 10, 21, 13, 21, [1]);
+  weeds(m, [[11, 17], [11, 20]]);
+  debris(m, [[7, 11], [8, 12], [24, 12], [25, 18], [11, 23], [22, 23], [27, 15], [28, 8]]);
+  paving(m, 28, 5, 31, 7, '.');
+  ruin(m, 27, 4, 32, 4, [1, 4]);
+  ruin(m, 27, 4, 27, 8, [2]);
+  ruin(m, 32, 6, 32, 8, []);
+  ruin(m, 27, 8, 32, 8, [2, 3]);
+  weeds(m, [[29, 5], [31, 7], [7, 10], [8, 11], [25, 9], [24, 22], [15, 25], [18, 28], [11, 29], [28, 14], [14, 27], [20, 29]]);
+  m.disc(3, 4, 2, 'w');
+  m.disc(32, 30, 3, 'w');
   return m.rowsOut();
 }
 
@@ -162,6 +241,17 @@ function mission5(): string[] {
   m.room(12, 20, 24, 30);
   m.set(18, 20, 'd');
   m.rect(14, 22, 22, 28, '.');
+  // Fairground ruins and skirmish traces around the stalls, with a ruined
+  // storehouse in the south-west holding a stash.
+  debris(m, [[3, 17], [4, 18], [11, 18], [25, 18], [31, 17], [32, 18], [9, 19], [27, 19], [6, 20], [31, 20]]);
+  weeds(m, [[9, 16], [10, 16], [26, 16], [27, 16], [2, 20], [33, 22], [13, 16], [24, 16], [14, 19], [22, 19], [2, 6], [33, 6]]);
+  paving(m, 1, 27, 5, 31, '.');
+  ruin(m, 1, 27, 5, 27, [1, 3]);
+  ruin(m, 1, 27, 1, 31, [2]);
+  ruin(m, 5, 29, 5, 31, []);
+  ruin(m, 1, 31, 5, 31, [1, 3]);
+  debris(m, [[7, 27], [7, 31], [2, 25], [33, 29]]);
+  weeds(m, [[2, 28], [4, 30], [30, 7], [31, 8]]);
   return m.rowsOut();
 }
 
@@ -170,6 +260,16 @@ function mission6(): string[] {
   m.disc(18, 18, 12, 'f');
   m.disc(18, 18, 5, 'g');
   m.set(18, 18, '.');
+  // Overgrown battlefield in the forest and a ruined shrine north-east of the
+  // clearing where the old mage hid a stash.
+  debris(m, [[10, 12], [11, 13], [12, 25], [25, 24], [26, 23], [9, 23], [26, 12], [28, 20], [14, 10], [22, 27], [23, 6], [30, 7], [30, 13], [23, 13]]);
+  weeds(m, [[12, 10], [13, 11], [24, 27], [25, 28], [10, 26], [27, 16], [11, 20], [22, 10], [15, 27], [20, 8]]);
+  paving(m, 25, 8, 28, 11, '.');
+  ruin(m, 24, 7, 29, 7, [1, 3]);
+  ruin(m, 24, 7, 24, 12, [2]);
+  ruin(m, 29, 8, 29, 12, [1]);
+  ruin(m, 24, 12, 29, 12, [2, 4]);
+  weeds(m, [[26, 9], [28, 11]]);
   return m.rowsOut();
 }
 
@@ -187,6 +287,15 @@ function mission7(): string[] {
   m.set(24, 16, 'd');
   // Entrance into the south-west room, clear of the divider wall.
   m.set(15, 24, 'd');
+  // Monastery graveyard (west) and a ruined chapel (east) holding a stash.
+  debris(m, [[5, 29], [7, 30], [9, 29], [6, 32], [10, 31], [11, 33], [7, 34], [20, 30], [22, 31], [25, 26], [32, 28], [32, 30], [25, 33]]);
+  weeds(m, [[4, 31], [8, 32], [11, 30], [5, 33], [9, 34], [4, 28], [26, 28]]);
+  paving(m, 26, 28, 30, 31, '.');
+  ruin(m, 26, 27, 31, 27, [1, 4]);
+  ruin(m, 26, 27, 26, 32, [2]);
+  ruin(m, 31, 29, 31, 32, []);
+  ruin(m, 26, 32, 31, 32, [2, 3]);
+  weeds(m, [[27, 29], [30, 30]]);
   return m.rowsOut();
 }
 
@@ -196,6 +305,14 @@ function mission8(): string[] {
   for (let y = 3; y <= 32; y += 5) m.hline(4, 31, y, '.');
   for (let x = 6; x <= 30; x += 8) m.vline(x, 3, 32, '.');
   m.rect(14, 14, 21, 21, '.');
+  // Abandoned mining camp off the top corridor, a hidden side gallery with a
+  // stash and a collapsed dead-end pocket.
+  paving(m, 8, 1, 11, 2, '.');
+  debris(m, [[8, 1], [11, 2]]);
+  paving(m, 31, 9, 34, 12, '.');
+  debris(m, [[34, 9], [31, 12], [33, 12]]);
+  paving(m, 1, 8, 3, 8, '.');
+  debris(m, [[1, 8]]);
   return m.rowsOut();
 }
 
@@ -209,6 +326,18 @@ function mission9(): string[] {
   m.room(17, 20, 24, 26);
   m.set(20, 20, 'd');
   m.hline(4, 8, 17, 'r');
+  // Ruined stable in the courtyard's south-west corner (stash) and debris of
+  // a street fight around the ambassador's residence.
+  paving(m, 8, 21, 11, 25, '.');
+  ruin(m, 8, 21, 11, 21, [1]);
+  ruin(m, 8, 21, 8, 25, [1, 3]);
+  ruin(m, 11, 23, 11, 25, []);
+  ruin(m, 8, 25, 11, 25, [1, 2]);
+  weeds(m, [[9, 22], [10, 24]]);
+  debris(m, [[9, 10], [10, 11], [26, 12], [25, 13], [10, 26], [26, 22], [24, 24], [26, 14], [3, 14], [2, 20]]);
+  weeds(m, [[9, 8], [26, 8], [8, 19], [27, 19], [11, 27], [25, 27], [23, 10], [23, 12]]);
+  ruin(m, 25, 9, 25, 12, [1]);
+  ruin(m, 22, 9, 25, 9, [1, 3]);
   return m.rowsOut();
 }
 
@@ -224,6 +353,17 @@ function mission10(): string[] {
   m.set(23, 18, 'd');
   m.room(15, 21, 21, 26);
   m.set(18, 21, 'd');
+  // Broken columns and rubble across the ruined courtyard, with a ruined
+  // annex outside the south-east wall holding a stash.
+  debris(m, [[9, 11], [26, 11], [9, 24], [26, 24], [14, 27], [22, 27], [16, 8], [20, 8], [11, 12], [24, 12], [11, 21], [24, 21]]);
+  weeds(m, [[7, 28], [8, 28], [28, 8], [28, 28], [7, 10], [28, 10], [7, 26], [28, 26], [10, 9], [25, 27]]);
+  for (const [x, y] of [[14, 10], [22, 10], [15, 19], [21, 19]] as const) m.set(x, y, '#');
+  paving(m, 31, 30, 33, 32, '.');
+  ruin(m, 30, 29, 34, 29, [1, 3]);
+  ruin(m, 30, 29, 30, 33, [2]);
+  ruin(m, 34, 31, 34, 33, []);
+  ruin(m, 30, 33, 34, 33, [2]);
+  weeds(m, [[31, 31], [33, 32]]);
   return m.rowsOut();
 }
 
@@ -237,6 +377,18 @@ function mission11(): string[] {
     m.set(x + 2, y + 3, 'd');
   }
   m.hline(6, 29, 17, 'r');
+  // Ruined barn (stash) west of the village, fences, gardens and the debris
+  // of the attack along the road.
+  paving(m, 2, 22, 6, 26, '.');
+  ruin(m, 2, 22, 6, 22, [1, 3]);
+  ruin(m, 2, 22, 2, 26, [2]);
+  ruin(m, 6, 24, 6, 26, [0]);
+  ruin(m, 2, 26, 6, 26, [1, 4]);
+  weeds(m, [[3, 23], [5, 25]]);
+  debris(m, [[6, 19], [30, 20], [7, 32], [28, 31], [13, 19], [31, 8], [32, 9], [4, 10], [5, 11]]);
+  weeds(m, [[6, 11], [7, 12], [14, 8], [15, 8], [22, 8], [23, 8], [13, 20], [14, 21], [22, 21], [23, 20], [5, 28], [6, 29], [30, 28], [31, 29], [12, 19], [24, 19]]);
+  ruin(m, 31, 12, 33, 12, [1]);
+  ruin(m, 33, 12, 33, 16, [2]);
   return m.rowsOut();
 }
 
@@ -258,6 +410,16 @@ function mission12(): string[] {
   m.set(18, 26, 'd');
   m.set(18, 24, 'd');
   m.set(18, 23, 'd');
+  // Ruined observatory outpost in the north-west corner (stash) and debris
+  // around the tower's foot.
+  paving(m, 1, 1, 4, 2, '.');
+  ruin(m, 0, 0, 5, 0, [1, 3]);
+  ruin(m, 0, 1, 0, 3, [1]);
+  ruin(m, 5, 1, 5, 3, [1]);
+  ruin(m, 0, 3, 5, 3, [2, 4]);
+  weeds(m, [[2, 2], [4, 1]]);
+  debris(m, [[1, 33], [8, 34], [16, 34], [28, 34], [34, 28], [34, 18], [34, 8], [28, 1], [14, 1], [6, 1], [1, 10], [1, 22], [1, 29]]);
+  weeds(m, [[4, 34], [12, 33], [25, 33], [33, 25], [33, 14], [33, 4], [20, 34], [10, 34], [2, 6], [2, 30], [34, 32]]);
   return m.rowsOut();
 }
 
@@ -274,6 +436,22 @@ function mission13(): string[] {
   m.rect(21, 12, 24, 15, '#');
   m.rect(12, 20, 15, 23, '#');
   m.rect(21, 20, 24, 23, '#');
+  // A collapsed wall in the south opens onto the royal graveyard: tombstones,
+  // weeds and a ruined mausoleum holding a stash.
+  m.set(24, 27, '.');
+  m.set(24, 28, '.');
+  m.set(24, 29, '.');
+  debris(m, [[23, 27], [25, 27], [22, 28], [26, 28], [22, 29], [26, 29]]);
+  paving(m, 23, 31, 26, 33, '.');
+  ruin(m, 22, 30, 27, 30, [2, 5]);
+  ruin(m, 22, 30, 22, 34, [2]);
+  ruin(m, 27, 32, 27, 34, []);
+  ruin(m, 22, 34, 27, 34, [1, 4]);
+  paving(m, 23, 30, 24, 30, '.');
+  weeds(m, [[24, 31], [25, 33]]);
+  debris(m, [[20, 31], [21, 33], [28, 31], [29, 33], [30, 32], [19, 34], [6, 31], [10, 31], [14, 32], [17, 33], [3, 32], [32, 30], [16, 34]]);
+  weeds(m, [[5, 30], [8, 33], [12, 34], [18, 31], [21, 35], [30, 31], [33, 33], [1, 33], [34, 31]]);
+  debris(m, [[9, 9], [26, 26], [16, 9], [20, 26], [9, 17], [26, 17]]);
   return m.rowsOut();
 }
 
@@ -284,6 +462,24 @@ function mission14(): string[] {
   m.hline(5, 30, 18, 'r');
   m.disc(8, 26, 2, 'f');
   m.disc(28, 8, 2, 'f');
+  // Ruined farmsteads on the flanks, barricades and an old skirmish field,
+  // with a rebel redoubt in the south-east holding a stash.
+  paving(m, 6, 6, 10, 10, '.');
+  ruin(m, 5, 5, 11, 5, [1, 4]);
+  ruin(m, 5, 5, 5, 11, [2]);
+  ruin(m, 11, 7, 11, 11, []);
+  ruin(m, 5, 11, 11, 11, [2, 5]);
+  weeds(m, [[7, 7], [9, 9]]);
+  paving(m, 28, 27, 32, 31, '.');
+  ruin(m, 27, 26, 33, 26, [2, 5]);
+  ruin(m, 27, 26, 27, 32, [3]);
+  ruin(m, 33, 28, 33, 32, []);
+  ruin(m, 27, 32, 33, 32, [2, 4]);
+  weeds(m, [[29, 28], [31, 30]]);
+  debris(m, [[9, 14], [10, 15], [11, 14], [24, 14], [25, 15], [26, 14], [8, 21], [9, 22], [10, 21], [27, 19], [29, 21], [12, 8], [13, 9], [22, 8], [23, 9], [14, 22], [16, 23]]);
+  weeds(m, [[6, 13], [7, 14], [12, 6], [24, 6], [29, 24], [30, 25], [14, 29], [15, 30], [5, 28], [26, 29], [20, 5], [16, 30], [7, 20], [26, 21]]);
+  ruin(m, 13, 20, 16, 20, [1, 3]);
+  ruin(m, 21, 13, 24, 13, [1]);
   return m.rowsOut();
 }
 
@@ -299,6 +495,16 @@ function mission15(): string[] {
   m.set(18, 29, 'd');
   m.rect(10, 10, 26, 12, '.');
   m.rect(10, 18, 26, 20, '.');
+  // Outside the library: ruined reading house (stash) in the south-west and a
+  // scholars' camp with battle debris in the north-east.
+  paving(m, 2, 32, 5, 33, '.');
+  ruin(m, 1, 31, 6, 31, [2, 4]);
+  ruin(m, 1, 31, 1, 34, [1]);
+  ruin(m, 6, 32, 6, 34, []);
+  ruin(m, 1, 34, 6, 34, [2, 3]);
+  weeds(m, [[3, 33], [4, 32]]);
+  debris(m, [[25, 31], [27, 32], [31, 10], [33, 15], [31, 25], [22, 31], [30, 2], [8, 23], [27, 7]]);
+  weeds(m, [[32, 8], [33, 17], [31, 22], [10, 31], [22, 33]]);
   return m.rowsOut();
 }
 
@@ -309,6 +515,16 @@ function mission16(): string[] {
   m.room(16, 14, 22, 20);
   m.set(19, 20, 'd');
   m.rect(17, 15, 21, 19, '.');
+  // Ruined shrine (stash) in the south-west and an old battlefield in the
+  // north-east.
+  paving(m, 3, 26, 6, 28, '.');
+  ruin(m, 2, 25, 7, 25, [2, 5]);
+  ruin(m, 2, 25, 2, 29, [2]);
+  ruin(m, 7, 27, 7, 29, []);
+  ruin(m, 2, 29, 7, 29, [1, 3]);
+  weeds(m, [[5, 27], [3, 28]]);
+  debris(m, [[30, 4], [31, 5], [29, 6], [32, 7], [20, 4], [22, 5], [8, 20], [9, 21], [12, 16], [24, 15], [25, 16], [31, 7], [6, 15], [5, 16]]);
+  weeds(m, [[11, 14], [12, 15], [14, 18], [24, 18], [25, 19], [8, 18], [9, 19], [30, 8], [20, 22], [30, 25]]);
   return m.rowsOut();
 }
 
@@ -317,6 +533,17 @@ function mission17(): string[] {
   m.rect(3, 3, 32, 32, 'f');
   m.rect(5, 14, 30, 20, 'g');
   m.hline(5, 30, 17, 'r');
+  // Ambush barricades along the forest road and a hunter's ruined lodge in
+  // the south forest with a stash.
+  debris(m, [[7, 15], [8, 15], [9, 14], [10, 15], [22, 15], [23, 14], [24, 15], [26, 19], [25, 19], [27, 20], [12, 19], [13, 20], [14, 20], [14, 24], [15, 25], [6, 24]]);
+  weeds(m, [[6, 20], [7, 19], [9, 19], [11, 20], [12, 14], [13, 15], [16, 14], [17, 15], [19, 14], [21, 15], [23, 20], [24, 19], [28, 18], [28, 15], [27, 14], [5, 14], [5, 19]]);
+  paving(m, 8, 23, 11, 26, '.');
+  ruin(m, 7, 22, 12, 22, [2, 5]);
+  ruin(m, 7, 22, 7, 27, [2]);
+  ruin(m, 12, 24, 12, 27, []);
+  ruin(m, 7, 27, 12, 27, [1, 4]);
+  weeds(m, [[9, 23], [10, 26]]);
+  debris(m, [[15, 22], [16, 27], [13, 28]]);
   return m.rowsOut();
 }
 
@@ -330,6 +557,15 @@ function mission18(): string[] {
   m.room(22, 22, 27, 27);
   m.room(15, 15, 21, 21);
   for (const [x, y] of [[15, 18], [21, 18], [18, 15], [18, 21]] as const) m.set(x, y, 'd');
+  // Ruined corner houses: the north-west house is open and hides a stash.
+  for (const [x, y] of [[8, 8], [12, 8], [13, 9], [8, 10], [13, 13], [8, 13], [8, 22], [13, 27], [22, 8], [27, 13], [22, 27], [27, 22]] as const) {
+    m.set(x, y, 'R');
+  }
+  m.set(10, 13, '.');
+  m.set(9, 12, 'R');
+  weeds(m, [[9, 9], [12, 12], [10, 11]]);
+  debris(m, [[14, 10], [14, 11], [21, 10], [21, 11], [7, 15], [28, 15], [7, 21], [28, 21], [14, 12], [21, 12]]);
+  weeds(m, [[8, 15], [9, 15], [27, 16], [28, 16], [8, 28], [9, 28], [26, 28], [27, 28], [12, 14], [13, 14], [22, 14], [23, 14], [7, 19], [28, 19]]);
   return m.rowsOut();
 }
 
@@ -343,6 +579,14 @@ function mission19(): string[] {
   m.rect(10, 23, 25, 29, '.');
   m.set(18, 29, 'd');
   m.set(18, 4, 'd');
+  // Collapsed gallery in the north-west corner with a stash, broken colonnade
+  // in the north-east and barricades through the palace hall.
+  ruin(m, 9, 5, 9, 9, [1, 3]);
+  ruin(m, 5, 9, 9, 9, [2]);
+  debris(m, [[5, 5], [6, 5], [8, 5], [5, 6], [5, 7], [5, 8]]);
+  ruin(m, 26, 5, 30, 5, [1, 3]);
+  ruin(m, 26, 5, 26, 8, [2]);
+  debris(m, [[27, 8], [29, 7], [30, 6], [7, 13], [8, 14], [24, 13], [25, 14], [10, 27], [11, 28], [25, 28], [26, 27], [12, 29], [23, 29]]);
   return m.rowsOut();
 }
 
@@ -355,6 +599,14 @@ function mission20(): string[] {
   m.set(13, 15, 'd');
   m.set(22, 15, 'd');
   m.rect(4, 23, 31, 31, '.');
+  // Ruined siege camp in the south-west yard (stash), barricades and battle
+  // traces in the courtyard, overgrown ruins outside the temple walls.
+  ruin(m, 9, 25, 9, 30, [1, 3]);
+  ruin(m, 5, 29, 9, 29, [2]);
+  debris(m, [[5, 25], [6, 25], [5, 26], [8, 30], [10, 30], [12, 25], [13, 26], [24, 25], [25, 26], [29, 24], [30, 25], [26, 30]]);
+  weeds(m, [[6, 27], [7, 28], [12, 29], [24, 29], [29, 28], [6, 23], [29, 31]]);
+  weeds(m, [[2, 10], [2, 20], [33, 14], [33, 24], [8, 2], [20, 2], [28, 34], [12, 34], [2, 33], [33, 33]]);
+  debris(m, [[1, 12], [3, 22], [34, 16], [34, 26], [10, 2], [26, 2], [8, 33], [24, 33], [1, 30], [34, 30]]);
   return m.rowsOut();
 }
 
@@ -376,6 +628,7 @@ const rawMissions: MissionDef[] = [
     story: 'Знакомство с королём и механиками; король добродушен и щедр.',
     enemyName: 'Гоблины',
     terrain: mission1(),
+    cache: { x: 6, y: 10 },
     start: { x: 7, y: 18 },
     portals: [{ x: 7, y: 18 }],
     portalBase: 25,
@@ -388,7 +641,11 @@ const rawMissions: MissionDef[] = [
       { defId: 'goblin_shaman', x: 25, y: 15, tag: 'enemy' },
       { defId: 'goblin_shaman', x: 26, y: 18, tag: 'boss', name: 'Гоблин-шаман' },
     ],
-    items: itemList([['book', 25, 18]]),
+    items: itemList([
+      ['book', 25, 18],
+      ['knife', 12, 27],
+      ['shield', 14, 29],
+    ]),
     objectives: [
       { type: 'eliminate', tag: 'enemy', desc: 'Перебить гоблинов в башне и лесу' },
       { type: 'collect', items: ['book'], desc: 'Найти старую книгу заклинаний', optional: true },
@@ -408,6 +665,7 @@ const rawMissions: MissionDef[] = [
     story: 'Намёк, что нападения кто-то оплачивает; король благодарит и просит не болтать лишнего.',
     enemyName: 'Орки-разбойники',
     terrain: mission2(),
+    cache: { x: 31, y: 23 },
     start: { x: 5, y: 16 },
     portals: [{ x: 5, y: 16 }],
     portalBase: 28,
@@ -425,6 +683,9 @@ const rawMissions: MissionDef[] = [
     items: itemList([
       ['gold', 23, 17],
       ['gems', 26, 16],
+      ['axe', 11, 17],
+      ['shield', 15, 18],
+      ['knife', 17, 15],
     ]),
     objectives: [
       { type: 'eliminate', tag: 'enemy', desc: 'Уничтожить орков и волков' },
@@ -446,6 +707,7 @@ const rawMissions: MissionDef[] = [
     story: 'Первая книга с обрывком ритуала; король явно знает больше, чем говорит.',
     enemyName: 'Стражи хранилища',
     terrain: mission3(),
+    cache: { x: 5, y: 16 },
     start: { x: 18, y: 28 },
     portals: [{ x: 18, y: 28 }],
     portalBase: 30,
@@ -463,6 +725,8 @@ const rawMissions: MissionDef[] = [
       ['book', 14, 14],
       ['book', 22, 14],
       ['book', 20, 22],
+      ['shield', 29, 18],
+      ['knife', 31, 15],
     ]),
     objectives: [
       { type: 'collect', items: ['crown'], desc: 'Забрать семейную реликвию (Печать предков)' },
@@ -485,6 +749,7 @@ const rawMissions: MissionDef[] = [
     story: 'Отшельник перед смертью бросает: «Он и тебя использует, как использовал меня». Первое серьёзное сомнение.',
     enemyName: 'Некромант',
     terrain: mission4(),
+    cache: { x: 12, y: 19 },
     start: { x: 5, y: 18 },
     portals: [{ x: 5, y: 18 }],
     portalBase: 30,
@@ -501,6 +766,8 @@ const rawMissions: MissionDef[] = [
       ['scroll', 19, 16],
       ['book', 21, 14],
       ['crystal', 17, 17],
+      ['axe', 30, 6],
+      ['shield', 29, 7],
     ]),
     objectives: [
       { type: 'boss', tag: 'boss', desc: 'Победить мага-отшельника' },
@@ -521,6 +788,7 @@ const rawMissions: MissionDef[] = [
     story: 'Культ упоминает «того, кто носит корону»; король позже отмахнётся: «Безумцы».',
     enemyName: 'Культ Хаоса',
     terrain: mission5(),
+    cache: { x: 3, y: 29 },
     start: { x: 18, y: 5 },
     portals: [{ x: 18, y: 5 }],
     portalBase: 32,
@@ -537,6 +805,8 @@ const rawMissions: MissionDef[] = [
       ['crystal', 9, 10],
       ['crystal', 23, 10],
       ['scroll', 20, 27],
+      ['knife', 14, 16],
+      ['shield', 23, 17],
     ]),
     objectives: [
       { type: 'boss', tag: 'boss', desc: 'Убить жреца Хаоса и сорвать ритуал' },
@@ -557,6 +827,7 @@ const rawMissions: MissionDef[] = [
     story: 'Дневник прямо намекает на ритуал и на то, что маг отказался помогать королю. Акт I закрыт.',
     enemyName: 'Лесные твари',
     terrain: mission6(),
+    cache: { x: 27, y: 10 },
     start: { x: 7, y: 18 },
     portals: [{ x: 7, y: 18 }],
     portalBase: 30,
@@ -573,6 +844,8 @@ const rawMissions: MissionDef[] = [
       ['book', 16, 15],
       ['scroll', 21, 20],
       ['crown', 18, 16],
+      ['axe', 10, 25],
+      ['shield', 26, 13],
     ]),
     objectives: [
       { type: 'collect', items: ['book', 'scroll'], desc: 'Найти дневник и записи мага' },
@@ -593,6 +866,7 @@ const rawMissions: MissionDef[] = [
     story: 'Монахи говорят, что книги — части одного заклинания, и что «король уже приходил за ними».',
     enemyName: 'Стража монастыря',
     terrain: mission7(),
+    cache: { x: 29, y: 30 },
     start: { x: 18, y: 27 },
     portals: [{ x: 18, y: 27 }],
     portalBase: 32,
@@ -609,6 +883,8 @@ const rawMissions: MissionDef[] = [
       ['book', 15, 20],
       ['book', 22, 11],
       ['scroll', 23, 20],
+      ['axe', 6, 31],
+      ['shield', 21, 29],
     ]),
     objectives: [
       { type: 'collect', items: ['book', 'scroll'], desc: 'Забрать книги из библиотеки' },
@@ -630,6 +906,7 @@ const rawMissions: MissionDef[] = [
     story: 'В глубине находится алтарь Хаоса — король знал о нём и «забыл» предупредить.',
     enemyName: 'Порождения шахты',
     terrain: mission8(),
+    cache: { x: 33, y: 10 },
     start: { x: 6, y: 3 },
     portals: [{ x: 6, y: 3 }],
     portalBase: 34,
@@ -649,6 +926,8 @@ const rawMissions: MissionDef[] = [
       ['crystal', 19, 15],
       ['gold', 17, 19],
       ['scroll', 14, 19],
+      ['axe', 10, 1],
+      ['shield', 25, 28],
     ]),
     objectives: [
       { type: 'boss', tag: 'boss', desc: 'Уничтожить древнее существо' },
@@ -669,6 +948,7 @@ const rawMissions: MissionDef[] = [
     story: 'Посол говорит, что Ларан уже однажды пытался провести ритуал и был остановлен предыдущим магом.',
     enemyName: 'Шпионы',
     terrain: mission9(),
+    cache: { x: 9, y: 23 },
     start: { x: 6, y: 17 },
     portals: [{ x: 6, y: 17 }],
     portalBase: 32,
@@ -685,6 +965,9 @@ const rawMissions: MissionDef[] = [
       ['scroll', 18, 17],
       ['book', 20, 23],
       ['crystal', 14, 12],
+      ['spear', 10, 16],
+      ['shield', 24, 16],
+      ['knife', 25, 22],
     ]),
     objectives: [
       { type: 'collect', items: ['scroll'], desc: 'Добыть бумаги посла' },
@@ -707,6 +990,7 @@ const rawMissions: MissionDef[] = [
     story: 'Духи Ордена раскрывают: заклинание собирается из пяти частей, и Ларан уже собрал четыре.',
     enemyName: 'Стражи руин',
     terrain: mission10(),
+    cache: { x: 32, y: 31 },
     start: { x: 7, y: 7 },
     portals: [{ x: 7, y: 7 }],
     portalBase: 36,
@@ -724,6 +1008,9 @@ const rawMissions: MissionDef[] = [
       ['book', 12, 15],
       ['book', 24, 15],
       ['book', 18, 16],
+      ['axe', 8, 20],
+      ['shield', 28, 9],
+      ['knife', 16, 28],
     ]),
     objectives: [
       { type: 'collect', items: ['scroll'], desc: 'Забрать свиток из центральной башни' },
@@ -744,6 +1031,7 @@ const rawMissions: MissionDef[] = [
     story: 'Солдаты признаются, что выполняли приказ «зачистить свидетелей».',
     enemyName: 'Лжеразбойники',
     terrain: mission11(),
+    cache: { x: 4, y: 24 },
     start: { x: 18, y: 28 },
     portals: [{ x: 18, y: 28 }],
     portalBase: 34,
@@ -761,6 +1049,9 @@ const rawMissions: MissionDef[] = [
       ['scroll', 17, 14],
       ['book', 19, 16],
       ['gold', 16, 14],
+      ['axe', 12, 18],
+      ['shield', 24, 18],
+      ['spear', 4, 28],
     ]),
     objectives: [
       { type: 'eliminate', tag: 'enemy', desc: 'Разбить «разбойников»' },
@@ -783,6 +1074,7 @@ const rawMissions: MissionDef[] = [
     story: 'Звездочёт показывает гороскоп: «Корона и Хаос сольются в одну ночь».',
     enemyName: 'Ученики звездочёта',
     terrain: mission12(),
+    cache: { x: 2, y: 1 },
     start: { x: 18, y: 31 },
     portals: [{ x: 18, y: 29 }],
     portalBase: 34,
@@ -798,6 +1090,8 @@ const rawMissions: MissionDef[] = [
       ['scroll', 18, 14],
       ['book', 15, 16],
       ['crystal', 21, 16],
+      ['knife', 33, 26],
+      ['shield', 6, 34],
     ]),
     objectives: [
       { type: 'boss', tag: 'boss', desc: 'Добраться до звездочёта и разобраться с ним' },
@@ -818,6 +1112,7 @@ const rawMissions: MissionDef[] = [
     story: 'Надписи гласят: «Печать — ключ к ритуалу, а не к защите». Акт II закрыт.',
     enemyName: 'Призраки предков',
     terrain: mission13(),
+    cache: { x: 24, y: 32 },
     start: { x: 14, y: 25 },
     portals: [{ x: 18, y: 26 }],
     portalBase: 34,
@@ -835,6 +1130,8 @@ const rawMissions: MissionDef[] = [
       ['scroll', 10, 12],
       ['scroll', 25, 12],
       ['book', 10, 22],
+      ['shield', 12, 9],
+      ['axe', 22, 26],
     ]),
     objectives: [
       { type: 'collect', items: ['crown'], desc: 'Забрать печать предков' },
@@ -855,6 +1152,7 @@ const rawMissions: MissionDef[] = [
     story: 'Мятежники называют героя «псом Ларана». Герой вынужден выбирать сторону.',
     enemyName: 'Мятежники',
     terrain: mission14(),
+    cache: { x: 30, y: 29 },
     start: { x: 18, y: 28 },
     portals: [{ x: 18, y: 28 }],
     portalBase: 34,
@@ -871,6 +1169,10 @@ const rawMissions: MissionDef[] = [
       ['scroll', 17, 15],
       ['gold', 19, 15],
       ['crystal', 18, 13],
+      ['axe', 12, 15],
+      ['shield', 24, 15],
+      ['spear', 9, 21],
+      ['sword', 28, 21],
     ]),
     objectives: [
       { type: 'boss', tag: 'boss', desc: 'Победить рыцаря-командира' },
@@ -891,6 +1193,7 @@ const rawMissions: MissionDef[] = [
     story: 'Контрзаклинание существует, но требует «добровольной жертвы мага».',
     enemyName: 'Библиотечные стражи',
     terrain: mission15(),
+    cache: { x: 3, y: 32 },
     start: { x: 18, y: 27 },
     portals: [{ x: 18, y: 27 }],
     portalBase: 32,
@@ -908,6 +1211,8 @@ const rawMissions: MissionDef[] = [
       ['book', 22, 10],
       ['book', 14, 19],
       ['crystal', 22, 19],
+      ['knife', 33, 3],
+      ['shield', 8, 33],
     ]),
     objectives: [
       { type: 'collect', items: ['scroll'], desc: 'Найти контрзаклинание' },
@@ -930,6 +1235,7 @@ const rawMissions: MissionDef[] = [
     story: 'Определяется, кто придёт на помощь в финале.',
     enemyName: 'Фанатики и шпионы',
     terrain: mission16(),
+    cache: { x: 4, y: 27 },
     start: { x: 6, y: 6 },
     portals: [{ x: 6, y: 6 }],
     portalBase: 34,
@@ -947,6 +1253,8 @@ const rawMissions: MissionDef[] = [
       ['scroll', 19, 16],
       ['book', 17, 17],
       ['crystal', 21, 17],
+      ['shield', 8, 24],
+      ['knife', 31, 8],
     ]),
     objectives: [
       { type: 'collect', items: ['scroll', 'book'], desc: 'Договориться о союзе (забрать письма)' },
@@ -967,6 +1275,7 @@ const rawMissions: MissionDef[] = [
     story: 'Герой теряет доступ к королевским ресурсам; начинается открытая борьба.',
     enemyName: 'Королевские охотники',
     terrain: mission17(),
+    cache: { x: 10, y: 24 },
     start: { x: 6, y: 17 },
     portals: [{ x: 30, y: 17 }],
     portalBase: 8,
@@ -984,6 +1293,10 @@ const rawMissions: MissionDef[] = [
       ['scroll', 12, 17],
       ['crystal', 16, 17],
       ['gold', 20, 17],
+      ['spear', 11, 16],
+      ['shield', 21, 19],
+      ['knife', 24, 14],
+      ['axe', 17, 19],
     ]),
     objectives: [
       { type: 'escape', desc: 'Добраться до портала и уйти от преследования' },
@@ -1005,6 +1318,7 @@ const rawMissions: MissionDef[] = [
     story: 'Ритуал ослаблен, но не остановлен. Акт III закрыт.',
     enemyName: 'Королевская гвардия',
     terrain: mission18(),
+    cache: { x: 11, y: 10 },
     start: { x: 4, y: 17 },
     portals: [{ x: 4, y: 17 }],
     portalBase: 32,
@@ -1024,6 +1338,9 @@ const rawMissions: MissionDef[] = [
       ['scroll', 17, 18],
       ['crystal', 19, 16],
       ['book', 18, 15],
+      ['spear', 13, 16],
+      ['shield', 25, 16],
+      ['axe', 8, 20],
     ]),
     objectives: [
       { type: 'boss', tag: 'boss', desc: 'Уничтожить алтарь ритуала' },
@@ -1045,6 +1362,7 @@ const rawMissions: MissionDef[] = [
     story: 'Король раскрывает истинную сущность и предлагает герою место рядом с собой.',
     enemyName: 'Элитная гвардия',
     terrain: mission19(),
+    cache: { x: 7, y: 7 },
     start: { x: 18, y: 30 },
     portals: [{ x: 18, y: 30 }],
     portalBase: 40,
@@ -1064,6 +1382,9 @@ const rawMissions: MissionDef[] = [
       ['crystal', 14, 18],
       ['crystal', 21, 18],
       ['crown', 18, 11],
+      ['sword', 10, 28],
+      ['shield', 26, 28],
+      ['spear', 6, 20],
     ]),
     objectives: [
       { type: 'boss', tag: 'boss', desc: 'Пробиться к королю Ларану' },
@@ -1084,6 +1405,7 @@ const rawMissions: MissionDef[] = [
     story: 'Возможные концовки: «Жертва мага», «Изгнание Хаоса», «Новый властелин», «Пепел Северной Корны».',
     enemyName: 'Ларан-тёмный властелин',
     terrain: mission20(),
+    cache: { x: 7, y: 27 },
     start: { x: 18, y: 29 },
     portals: [{ x: 18, y: 29 }],
     portalBase: 45,
@@ -1101,6 +1423,9 @@ const rawMissions: MissionDef[] = [
       ['crystal', 16, 19],
       ['crystal', 20, 19],
       ['crown', 18, 20],
+      ['sword', 11, 29],
+      ['shield', 25, 29],
+      ['spear', 6, 23],
     ]),
     objectives: [
       { type: 'boss', tag: 'boss', desc: 'Победить короля Ларана' },
@@ -1250,6 +1575,8 @@ export function validateMissions(): string[] {
       const ch = (x: number, y: number): string =>
         x < 0 || y < 0 || x >= 36 || y >= 36 ? ' ' : m.terrain[y][x];
       if (!passable.has(ch(m.start.x, m.start.y))) errors.push(`${m.id}: start cell blocked (${m.start.x},${m.start.y})`);
+      const cacheCh = ch(m.cache.x, m.cache.y);
+      if (!passable.has(cacheCh) || cacheCh === 'w') errors.push(`${m.id}: cache cell blocked (${m.cache.x},${m.cache.y})`);
       for (const s of m.spawns) {
         if (!passable.has(ch(s.x, s.y))) errors.push(`${m.id}: spawn ${s.defId} blocked (${s.x},${s.y})`);
       }

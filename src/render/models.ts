@@ -315,6 +315,7 @@ export const ITEM_MODELS: Record<string, { asset: string; scale?: number; spin?:
   potion: { asset: 'item_bottle_green', spin: true },
   book: { asset: 'item_book', spin: true },
   scroll: { asset: 'item_scroll', spin: true },
+  secret_scroll: { asset: 'item_scroll', spin: true },
   crown: { asset: 'item_crown', spin: true },
   crystal: { asset: 'item_crystal', spin: true },
 };

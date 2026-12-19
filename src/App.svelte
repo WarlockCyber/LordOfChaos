@@ -1535,6 +1535,7 @@
         {#if briefingMission.story}<li><b>Сюжет:</b> {briefingMission.story}</li>{/if}
         {#if briefingMission.turnLimit !== undefined}<li><b>Лимит ходов:</b> {briefingMission.turnLimit}</li>{/if}
         {#if briefingMission.stealth}<li><b>Стелс:</b> предел тревоги {briefingMission.stealth.maxAlert}</li>{/if}
+        {#if briefingMission.cache}<li><b>Тайник:</b> где-то на карте спрятан тайник; свиток с его местом лежит среди руин.</li>{/if}
       </ul>
       <div class="briefing-actions">
         <button class="briefing-start" onclick={launchStoryMission}>Начать миссию</button>
@@ -1710,6 +1711,13 @@
           {/if}
           {#if mdef.stealth}
             <p class="mission-stealth">Тревога: {game.mission.alert ?? 0} / {mdef.stealth.maxAlert}</p>
+          {/if}
+          {#if mdef.cache}
+            {#if game.mission.cacheKnown}
+              <p class="mission-cache">Тайник: ({mdef.cache.x}, {mdef.cache.y})</p>
+            {:else}
+              <p class="mission-cache unknown">Тайник: место неизвестно — ищите свиток на карте</p>
+            {/if}
           {/if}
           {#if game.mission.collected.length > 0}
             <p class="mission-journal">Собрано: {game.mission.collected.map((id) => ITEMS[id]?.name ?? id).join(', ')}</p>
@@ -2427,6 +2435,8 @@
   .mission-objectives small { color: #7a7a94; }
   .mission-limit { margin: 6px 0 0; font-size: 0.75rem; color: #ffb070; }
   .mission-journal { margin: 6px 0 0; font-size: 0.74rem; color: #9a94b8; }
+  .mission-cache { margin: 6px 0 0; font-size: 0.75rem; color: #ffe27a; }
+  .mission-cache.unknown { color: #9a94b8; }
   .mission-stealth { margin: 6px 0 0; font-size: 0.75rem; color: #ffb070; }
   .mission-fail { color: #ff8a8a; }
   .actions button.active-mode { outline: 2px solid #ffd040; background: #2e2a1e; }

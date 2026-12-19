@@ -102,6 +102,9 @@ function validateState(raw: unknown): { ok: true; state: GameState } | { ok: fal
     if (missionRaw.bonusTurnsLeft !== undefined && !isFiniteNumber(missionRaw.bonusTurnsLeft)) {
       return { ok: false, error: 'Повреждённый счётчик дополнительной цели.' };
     }
+    if (missionRaw.cacheKnown !== undefined && typeof missionRaw.cacheKnown !== 'boolean') {
+      return { ok: false, error: 'Повреждённые данные тайника.' };
+    }
   } else if (isMissionId) {
     // Mission scenario without mission state cannot be evaluated.
     return { ok: false, error: 'В сохранении миссии нет данных миссии.' };
@@ -161,6 +164,7 @@ function validateState(raw: unknown): { ok: true; state: GameState } | { ok: fal
   state.events = [];
   state.mission = state.mission ?? null;
   if (state.mission && typeof state.mission.alert !== 'number') state.mission.alert = 0;
+  if (state.mission && typeof state.mission.cacheKnown !== 'boolean') state.mission.cacheKnown = false;
   // Map memory did not exist in older saves: start it empty (the renderer
   // fills the currently visible area on the next draw).
   const totalCells = state.width * state.height;

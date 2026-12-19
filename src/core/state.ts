@@ -17,7 +17,7 @@ import { getScenario } from './scenarios';
 import { SPELLS, SPELL_IDS, spellRange } from './spells';
 import { TERRAIN, TERRAIN_TO_CHAR } from './terrain';
 import type { CreatureDef, FireField, GameEvent, GameState, MissionState, Player, ScenarioDef, Unit } from './types';
-import { getMission, missionScenario } from './missions';
+import { getMission, missionScenario, type MissionDef } from './missions';
 import { dialoguesForMission, getDialogue } from './dialogues';
 import { canSeeUnit, cellOf, hasLineOfSight, markExplored, spellLineOfSight, unitAt } from './visibility';
 
@@ -238,6 +238,90 @@ function makeCreature(
   return unit;
 }
 
+/** Stash loot for a mission: grows richer with the act. */
+export function cacheLootFor(mission: { act: number }): string[] {
+  if (mission.act <= 1) return ['gold', 'gems'];
+  if (mission.act === 2) return ['gold', 'gems', 'potion'];
+  if (mission.act === 3) return ['gold', 'gems', 'crystal'];
+  return ['gold', 'gems', 'crystal', 'potion'];
+}
+
+/**
+ * Place the secret scroll on a random reachable land cell of a mission map.
+ * Uses its own RNG stream derived from the seed, so the gameplay RNG sequence
+ * (and portal timing) stays untouched while the placement is deterministic.
+ */
+function placeSecretScroll(state: GameState, mission: MissionDef): void {
+  const w = state.width;
+  const h = state.height;
+  const blocked = new Set<number>();
+  const block = (x: number, y: number): void => {
+    if (x >= 0 && y >= 0 && x < w && y < h) blocked.add(y * w + x);
+  };
+  block(mission.start.x, mission.start.y);
+  block(mission.cache.x, mission.cache.y);
+  for (const p of mission.portals) block(p.x, p.y);
+  for (const sp of mission.spawns) block(sp.x, sp.y);
+  for (const it of state.droppedItems) {
+    if (it.x !== undefined && it.y !== undefined) block(it.x, it.y);
+  }
+  const passable = (x: number, y: number): boolean => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return false;
+    const def = TERRAIN[state.terrain[y * w + x]];
+    return !!def && def.moveCost < 255 && def.id !== 'water' && def.id !== 'fire' && def.id !== 'blob';
+  };
+  // 4-neighbour reachability from the start over walkable land.
+  const reachable = new Set<number>();
+  const startIdx = mission.start.y * w + mission.start.x;
+  if (passable(mission.start.x, mission.start.y)) {
+    const queue = [startIdx];
+    reachable.add(startIdx);
+    while (queue.length) {
+      const cur = queue.shift()!;
+      const x = cur % w;
+      const y = Math.floor(cur / w);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const ni = ny * w + nx;
+        if (reachable.has(ni) || !passable(nx, ny)) continue;
+        reachable.add(ni);
+        queue.push(ni);
+      }
+    }
+  }
+  const rng = createRng((state.seed ^ 0x5ec7e7) >>> 0);
+  const all: number[] = [];
+  const far: number[] = [];
+  for (const idx of reachable) {
+    if (blocked.has(idx)) continue;
+    all.push(idx);
+    const x = idx % w;
+    const y = Math.floor(idx / w);
+    if (distance(w, h, mission.start.x, mission.start.y, x, y) >= 12) far.push(idx);
+  }
+  const pool = far.length > 0 ? far : all;
+  if (pool.length === 0) return;
+  // Sorted cells make the choice independent of Set iteration order.
+  pool.sort((a, b) => a - b);
+  const pick = pool[rng.int(pool.length)];
+  state.droppedItems.push({ defId: 'secret_scroll', x: pick % w, y: Math.floor(pick / w) });
+}
+
+/** Read the secret scroll: reveal the stash cell and spawn its loot there. */
+function revealCache(state: GameState): void {
+  const ms = state.mission;
+  if (!ms || ms.cacheKnown) return;
+  const m = getMission(ms.missionId);
+  const c = m.cache;
+  ms.cacheKnown = true;
+  log(state, `В свитке указано место тайника: (${c.x}, ${c.y}).`, 'system');
+  for (const defId of cacheLootFor(m)) {
+    state.droppedItems.push({ defId, x: c.x, y: c.y });
+  }
+}
+
 export interface CreateGameOptions {
   players?: number; // number of human players, 1..maxPlayers
   ai?: boolean; // whether AI wizards take part
@@ -380,6 +464,7 @@ export function createGame(scenarioId: string, seed = 1, options: CreateGameOpti
     for (const it of mission.items) {
       state.droppedItems.push({ ...it });
     }
+    placeSecretScroll(state, mission);
   } else {
   // Scatter a few neutral creatures near the centre for flavor.
   const neutralPlaces: { x: number; y: number; id: string }[] =
@@ -1411,6 +1496,7 @@ export function pickUp(state: GameState, unitId: number): ActionResult {
   if (unit.itemInUse < 0 && def.usable) unit.itemInUse = unit.items.length - 1;
   log(state, `${unit.name} подбирает: ${def.name}.`, 'info');
   if (state.mission && unit.owner === 1) {
+    if (item.defId === 'secret_scroll') revealCache(state);
     state.mission.collected.push(item.defId);
     checkMission(state);
   }

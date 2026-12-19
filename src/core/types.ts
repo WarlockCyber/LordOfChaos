@@ -317,6 +317,8 @@ export interface MissionState {
   alert?: number;
   /** Extra turns left to finish the optional "find" objective after the main goal is done. */
   bonusTurnsLeft?: number;
+  /** Stash location has been read from the secret scroll (loot is on the map). */
+  cacheKnown?: boolean;
   /** Dialogue ids waiting to be shown in the UI (first one is active). */
   dialogueQueue: string[];
   /** Dialogue ids already shown this mission. */
