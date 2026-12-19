@@ -44,7 +44,7 @@
   } from './core/story';
   import { ALCHEMY_RECIPES, ALCHEMY_AP, alchemyManaFor } from './core/alchemy';
   import type { GameState } from './core/types';
-  import { hasFlag } from './core/creatures';
+  import { CREATURES, hasFlag } from './core/creatures';
   import { SPELL_IDS, SPELLS, spellRange } from './core/spells';
   import { SCENARIOS } from './core/scenarios';
   import { GameRenderer } from './render/renderer';
@@ -55,7 +55,9 @@
   import { combatParts, defenceParts } from './core/combat';
   import { TERRAIN } from './core/terrain';
   import { cellOf } from './core/visibility';
-  import { statHelp, spellHelp, type HelpEntry } from './core/designerHelp';
+  import { statHelp, spellHelp, creatureHelp, type HelpEntry } from './core/designerHelp';
+  import UnitPreview from './render/UnitPreview.svelte';
+  import SpellPreview from './render/SpellPreview.svelte';
   import {
     presetDesign,
     designRemaining,
@@ -118,6 +120,8 @@
   let seed = $state(20261217);
   let selectedUnitId = $state<number | null>(null);
   let pendingSpell = $state<string | null>(null);
+  // Spell whose action animation is shown in the spellbook preview.
+  let spellPreviewHover = $state<string | null>(null);
   let pendingSubdue = $state(false);
   let message = $state('');
   let busy = $state(false);
@@ -125,7 +129,18 @@
   let design = $state<DesignState>(presetDesign());
   let showDesigner = $state(false);
   // Which designer row the player clicked for help; null = modal closed.
-  let designerHelp = $state<{ kind: 'stat'; key: StatRule['key'] } | { kind: 'spell'; id: string } | null>(null);
+  let designerHelp = $state<
+    { kind: 'stat'; key: StatRule['key'] } | { kind: 'creature'; id: string } | { kind: 'spell'; id: string } | null
+  >(null);
+  // Designer spell list split: summonable creatures vs other spells.
+  const creatureSpellIds = SPELL_IDS.filter((id) => {
+    const category = SPELLS[id].category;
+    return category === 'summon' || category === 'dragon';
+  });
+  const otherSpellIds = SPELL_IDS.filter((id) => {
+    const category = SPELLS[id].category;
+    return category !== 'summon' && category !== 'dragon';
+  });
   let showCauldron = $state(false);
   let cauldronMessage = $state('');
   // Campaign runs (persisted in localStorage): same wizard across scenarios.
@@ -163,6 +178,7 @@
     }
     const idx = SPELL_IDS.indexOf(designerHelp.id);
     const level = idx >= 0 ? (activeDesign.spellLevels[idx] ?? 0) : 0;
+    if (designerHelp.kind === 'creature') return creatureHelp(designerHelp.id, level);
     return spellHelp(designerHelp.id, level);
   });
   let designerTargetLabel = $derived(
@@ -252,6 +268,14 @@
     );
   });
 
+  // Previewed spell: hovered row, else the armed spell, else the first known one.
+  let spellPreviewId = $derived.by(() => {
+    if (mySpells.length === 0) return null;
+    if (spellPreviewHover && mySpells.some((s) => s.id === spellPreviewHover)) return spellPreviewHover;
+    if (pendingSpell && mySpells.some((s) => s.id === pendingSpell)) return pendingSpell;
+    return mySpells[0].id;
+  });
+
   let cauldronPotions = $derived(mySpells.filter((sp) => sp.def.category === 'potion'));
   let cauldronTreasures = $derived.by(() => {
     if (!selectedUnit) return [];
@@ -335,6 +359,12 @@
     const idx = allies.findIndex((a) => a.id === selectedUnitId);
     const next = allies[(idx + dir + allies.length) % allies.length];
     selectAlly(next.id);
+  }
+
+  function onSpellRowHover(e: Event): void {
+    const row = (e.target as HTMLElement | null)?.closest('.spell-row');
+    const id = row?.getAttribute('data-spell');
+    if (id) spellPreviewHover = id;
   }
 
   function onWindowKeyDown(e: KeyboardEvent): void {
@@ -1359,33 +1389,74 @@
           Дизайнер волшебника ({designerTargetLabel}) {showDesigner ? '▾' : '▸'} · осталось XP: {designRemaining(activeDesign)} / {designBudget(activeDesign)}
         </button>
         {#if showDesigner}
-          <div class="design-stats">
-            {#each STAT_RULES as rule}
-              <div class="design-row">
-                <span class="dlabel">
-                  <button class="dhelp-label" title="Нажмите для справки" onclick={() => (designerHelp = { kind: 'stat', key: rule.key })}>{rule.label}</button>
-                </span>
-                <button onclick={() => designEdit(() => lowerStat(activeDesign, rule.key))} disabled={!canLowerStat(activeDesign, rule.key)}>−</button>
-                <b>{activeDesign.stats[rule.key]}</b>
-                <button onclick={() => designEdit(() => raiseStat(activeDesign, rule.key))} disabled={!canRaiseStat(activeDesign, rule.key)}>+</button>
-                <span class="dcost">{statRaiseCost(rule, activeDesign.stats[rule.key])} XP</span>
+          <div class="design-blocks">
+            <section class="design-block design-block-stats">
+              <header class="design-block-head">
+                <h4>Характеристики</h4>
+                <span class="design-block-meta">{STAT_RULES.length} параметров</span>
+              </header>
+              <p class="design-block-hint">Базовые параметры волшебника. Нажмите на название — откроется справка с шуткой и формулами.</p>
+              <div class="design-stats">
+                {#each STAT_RULES as rule}
+                  <div class="design-row">
+                    <span class="dlabel">
+                      <button class="dhelp-label" title="Нажмите для справки" onclick={() => (designerHelp = { kind: 'stat', key: rule.key })}>{rule.label}</button>
+                    </span>
+                    <button onclick={() => designEdit(() => lowerStat(activeDesign, rule.key))} disabled={!canLowerStat(activeDesign, rule.key)}>−</button>
+                    <b>{activeDesign.stats[rule.key]}</b>
+                    <button onclick={() => designEdit(() => raiseStat(activeDesign, rule.key))} disabled={!canRaiseStat(activeDesign, rule.key)}>+</button>
+                    <span class="dcost">{statRaiseCost(rule, activeDesign.stats[rule.key])} XP</span>
+                  </div>
+                {/each}
               </div>
-            {/each}
-          </div>
-          <div class="design-spells">
-            {#each SPELL_IDS as id, i}
-              <div class="design-row">
-                <span class="dlabel">
-                  <button class="dhelp-label" title="Нажмите для справки" onclick={() => (designerHelp = { kind: 'spell', id })}>{SPELLS[id].name}</button>
-                </span>
-                <button onclick={() => designEdit(() => lowerSpell(activeDesign, i))} disabled={!canLowerSpell(activeDesign, i)}>−</button>
-                <b>{activeDesign.spellLevels[i]}</b>
-                <button onclick={() => designEdit(() => raiseSpell(activeDesign, i))} disabled={!canRaiseSpell(activeDesign, i)}>+</button>
-                <span class="dcost">{activeDesign.spellLevels[i] < 8 ? `${spellRaiseCost(SPELLS[id], activeDesign.spellLevels[i])} XP` : 'макс'}</span>
+            </section>
+
+            <section class="design-block design-block-creatures">
+              <header class="design-block-head">
+                <h4>Существа</h4>
+                <span class="design-block-meta">{creatureSpellIds.length} призывов</span>
+              </header>
+              <p class="design-block-hint">Призывы: уровень — это количество и сила существ. Нажмите на имя, чтобы увидеть существо в движении (3D), его преимущества и характеристики.</p>
+              <div class="design-creatures">
+                {#each creatureSpellIds as id}
+                  {@const i = SPELL_IDS.indexOf(id)}
+                  <div class="design-row">
+                    <span class="dlabel">
+                      <button class="dhelp-label" title="Существо в движении, преимущества и характеристики" onclick={() => (designerHelp = { kind: 'creature', id })}>{CREATURES[id]?.name ?? SPELLS[id].name}</button>
+                    </span>
+                    <button onclick={() => designEdit(() => lowerSpell(activeDesign, i))} disabled={!canLowerSpell(activeDesign, i)}>−</button>
+                    <b>{activeDesign.spellLevels[i]}</b>
+                    <button onclick={() => designEdit(() => raiseSpell(activeDesign, i))} disabled={!canRaiseSpell(activeDesign, i)}>+</button>
+                    <span class="dcost">{activeDesign.spellLevels[i] < 8 ? `${spellRaiseCost(SPELLS[id], activeDesign.spellLevels[i])} XP` : 'макс'}</span>
+                  </div>
+                {/each}
               </div>
-            {/each}
+            </section>
+
+            <section class="design-block design-block-spells">
+              <header class="design-block-head">
+                <h4>Заклинания</h4>
+                <span class="design-block-meta">{otherSpellIds.length} заклинаний</span>
+              </header>
+              <p class="design-block-hint">Зелья, стихийные и боевые заклинания. Нажмите на название — откроется справка с анимацией действия.</p>
+              <div class="design-spells">
+                {#each otherSpellIds as id}
+                  {@const i = SPELL_IDS.indexOf(id)}
+                  <div class="design-row">
+                    <span class="dlabel">
+                      <button class="dhelp-label" title="Нажмите для справки" onclick={() => (designerHelp = { kind: 'spell', id })}>{SPELLS[id].name}</button>
+                    </span>
+                    <button onclick={() => designEdit(() => lowerSpell(activeDesign, i))} disabled={!canLowerSpell(activeDesign, i)}>−</button>
+                    <b>{activeDesign.spellLevels[i]}</b>
+                    <button onclick={() => designEdit(() => raiseSpell(activeDesign, i))} disabled={!canRaiseSpell(activeDesign, i)}>+</button>
+                    <span class="dcost">{activeDesign.spellLevels[i] < 8 ? `${spellRaiseCost(SPELLS[id], activeDesign.spellLevels[i])} XP` : 'макс'}</span>
+                  </div>
+                {/each}
+              </div>
+            </section>
+
+            <button class="reset-btn" onclick={() => designEdit(() => resetDesign(activeDesign))}>Очистить всё</button>
           </div>
-          <button class="reset-btn" onclick={() => designEdit(() => resetDesign(activeDesign))}>Очистить всё</button>
         {/if}
       </section>
 
@@ -1408,7 +1479,31 @@
             </div>
             <button class="cauldron-close" aria-label="Закрыть" onclick={() => (designerHelp = null)}>✕</button>
           </div>
+          <div class="designer-help-preview">
+            {#if designerHelp.kind === 'creature'}
+              <UnitPreview kind="creature" defId={designerHelp.id} size={136} label={`${designerHelpEntry.title} в движении`} />
+            {:else if designerHelp.kind === 'spell'}
+              <div class="spell-preview-window">
+                <SpellPreview spellId={designerHelp.id} label={`Действие заклинания «${designerHelpEntry.title}»`} />
+              </div>
+            {:else}
+              <UnitPreview kind="wizard" defId="wizard" size={112} label="Волшебник в движении" />
+            {/if}
+          </div>
+          {#if designerHelpEntry.humor}
+            <p class="designer-help-humor">{designerHelpEntry.humor}</p>
+          {/if}
           <p class="designer-help-summary">{designerHelpEntry.summary}</p>
+          {#if designerHelpEntry.features && designerHelpEntry.features.length > 0}
+            <div class="designer-help-features">
+              <h3>Преимущества</h3>
+              <ul>
+                {#each designerHelpEntry.features as feature}
+                  <li>{feature}</li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
           {#if designerHelpEntry.facts.length > 0}
             <dl class="designer-help-facts">
               {#each designerHelpEntry.facts as fact}
@@ -1700,6 +1795,14 @@
             {#if selectedUnit.riding != null} · верхом{/if}
             {#if isStunned(selectedUnit)} · без сознания ({selectedUnit.stunTurns}){/if}
           </h3>
+          <div class="unit-preview-window">
+            <UnitPreview
+              kind={selectedUnit.kind}
+              defId={selectedUnit.kind === 'wizard' ? 'wizard' : selectedUnit.defId}
+              size={118}
+              label={`${selectedUnit.name} в движении`}
+            />
+          </div>
           <div class="statgrid">
             <span>AP</span><b>{selectedUnit.ap}</b>
             <span>Выносливость</span><b>{selectedUnit.stamina}/{selectedUnit.maxStamina}</b>
@@ -1779,21 +1882,32 @@
       {#if selectedUnit && selectedUnit.kind === 'wizard'}
         <section class="spellbook">
           <h3>Книга заклинаний</h3>
+          {#if spellPreviewId}
+            <div class="spell-preview-window">
+              <SpellPreview
+                spellId={spellPreviewId}
+                label={`Действие заклинания «${SPELLS[spellPreviewId].name}»`}
+              />
+            </div>
+          {/if}
           {#if mySpells.length === 0}
             <p class="muted">Нет доступных заклинаний.</p>
           {/if}
-          {#each mySpells as s}
-            {@const cost = s.def.manaBase * (s.level + 1)}
-            <button
-              class="spell-row"
-              class:selected={pendingSpell === s.id}
-              disabled={!isHumanTurn || selectedUnit.ap < 8 || (selectedUnit.mana ?? 0) < cost}
-              onclick={() => chooseSpell(s.id)}
-            >
-              <span class="spell-name">{s.def.name}</span>
-              <span class="spell-meta">ур. {s.level} · {cost} маны</span>
-            </button>
-          {/each}
+          <div class="spellbook-list" role="toolbar" aria-label="Заклинания" aria-orientation="vertical" tabindex="-1" onmouseover={onSpellRowHover} onfocusin={onSpellRowHover}>
+            {#each mySpells as s}
+              {@const cost = s.def.manaBase * (s.level + 1)}
+              <button
+                class="spell-row"
+                class:selected={pendingSpell === s.id}
+                data-spell={s.id}
+                disabled={!isHumanTurn || selectedUnit.ap < 8 || (selectedUnit.mana ?? 0) < cost}
+                onclick={() => chooseSpell(s.id)}
+              >
+                <span class="spell-name">{s.def.name}</span>
+                <span class="spell-meta">ур. {s.level} · {cost} маны</span>
+              </button>
+            {/each}
+          </div>
         </section>
       {/if}
 
@@ -2111,7 +2225,21 @@
     letter-spacing: .03em;
   }
   .menu .designer-toggle:hover { background: rgba(90,45,10,.2); }
-  .menu .design-stats, .menu .design-spells { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2px 22px; margin-top: 12px; }
+  .menu .design-blocks { margin-top: 14px; }
+  .menu .design-block {
+    margin-top: 14px; padding: 12px 14px 14px; border-radius: 8px;
+    background: rgba(255, 250, 235, 0.32);
+    border: 1px solid rgba(90, 45, 10, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.5), 0 2px 6px rgba(60, 30, 5, 0.12);
+  }
+  .menu .design-block-stats { border-left: 4px solid #8a642f; }
+  .menu .design-block-creatures { border-left: 4px solid #6a8a2f; }
+  .menu .design-block-spells { border-left: 4px solid #8a3f6a; }
+  .menu .design-block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .menu .design-block-head h4 { margin: 0; font-size: .95rem; letter-spacing: .08em; text-transform: uppercase; color: #5a1e0a; }
+  .menu .design-block-meta { font-size: .72rem; color: #7a5d36; font-style: italic; }
+  .menu .design-block-hint { margin: 5px 0 8px; font-size: .76rem; line-height: 1.4; color: #6a4a22; }
+  .menu .design-stats, .menu .design-creatures, .menu .design-spells { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 2px 22px; }
   .menu .design-row { display: flex; align-items: center; gap: 6px; font-size: .82rem; padding: 2px 0; color: #33200e; border-bottom: 1px dotted rgba(90,55,20,.15); }
   .menu .design-row .dlabel { flex: 1; min-width: 0; }
   .menu .design-row button.dhelp-label {
@@ -2187,7 +2315,10 @@
   .statgrid b.stat-calc small { color: #9a9ab0; font-weight: 400; font-size: 0.68rem; }
   .item-row small.item-bonus { display: block; color: #9a9ab0; font-size: 0.68rem; }
   .treasure-note { margin: 8px 0 0; font-size: 0.75rem; color: #d8c88a; }
-  .spellbook { max-height: 260px; overflow-y: auto; }
+  .unit-card .unit-preview-window { display: flex; justify-content: center; margin: 8px 0 10px; }
+  .spell-preview-window { border-radius: 10px; overflow: hidden; margin: 8px 0 2px; }
+  .spellbook { max-height: 420px; display: flex; flex-direction: column; }
+  .spellbook-list { overflow-y: auto; min-height: 0; margin-top: 4px; }
   .spell-row { display: flex; justify-content: space-between; width: 100%; margin-bottom: 3px; text-align: left; }
   .spell-row.selected { border-color: #ffd040; background: #2e2a1e; }
   .spell-meta { color: #9a9ab0; font-size: 0.75rem; }
@@ -2332,7 +2463,18 @@
   .map { touch-action: manipulation; }
   .cauldron-overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; }
   .designer-help-modal { width: min(520px, 92vw); }
+  .designer-help-preview { display: flex; justify-content: center; margin: 0 0 12px; }
+  .designer-help-preview .spell-preview-window { width: min(300px, 100%); margin: 0; }
+  .designer-help-humor {
+    margin: 0 0 12px; padding: 8px 12px; font-size: 0.88rem; line-height: 1.45;
+    color: #ffe6b0; font-style: italic;
+    background: rgba(255, 200, 90, 0.08); border-left: 3px solid #c9972e; border-radius: 4px;
+  }
   .designer-help-summary { margin: 0 0 12px; font-size: 0.92rem; line-height: 1.5; color: #efe3c4; }
+  .designer-help-features { margin: 0 0 12px; padding: 8px 10px; background: rgba(110, 180, 90, 0.08); border: 1px solid #3f6a3a; border-radius: 8px; }
+  .designer-help-features h3 { margin: 0 0 6px; font-size: 0.82rem; letter-spacing: .06em; text-transform: uppercase; color: #a8e08a; }
+  .designer-help-features ul { margin: 0; padding-left: 18px; font-size: 0.82rem; line-height: 1.45; color: #d8f0c8; }
+  .designer-help-features li { margin-bottom: 4px; }
   .designer-help-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 12px; padding: 8px 10px; background: #1c1830; border: 1px solid #2f2850; border-radius: 8px; font-size: 0.82rem; }
   .designer-help-facts dt { color: #9a94b8; }
   .designer-help-facts dd { margin: 0; color: #ffe9a8; }

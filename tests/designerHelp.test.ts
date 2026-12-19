@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STAT_RULES } from '../src/core/designer';
-import { STAT_HELP, statHelp, spellHelp } from '../src/core/designerHelp';
+import { CREATURE_HELP, STAT_HELP, creatureHelp, spellHelp, statHelp } from '../src/core/designerHelp';
+import { CREATURES } from '../src/core/creatures';
 import { SPELL_IDS, SPELLS } from '../src/core/spells';
 
 function fact(entry: { facts: { label: string; value: string }[] }, label: string): string {
@@ -11,9 +12,11 @@ describe('wizard designer help', () => {
   it('has help for every designer stat', () => {
     for (const rule of STAT_RULES) {
       expect(STAT_HELP[rule.key]?.summary.length).toBeGreaterThan(0);
+      expect(STAT_HELP[rule.key]?.humor.length).toBeGreaterThan(10);
       expect(STAT_HELP[rule.key]?.notes.length).toBeGreaterThan(0);
       const entry = statHelp(rule.key, rule.start);
       expect(entry.title).toBe(rule.label);
+      expect(entry.humor).toBe(STAT_HELP[rule.key].humor);
       expect(fact(entry, 'Старт / максимум')).toBe(`${rule.start} / ${rule.max}`);
       expect(fact(entry, 'Текущее значение')).toBe(String(rule.start));
     }
@@ -33,8 +36,37 @@ describe('wizard designer help', () => {
       const entry = spellHelp(id, 0);
       expect(entry.title).toBe(spell.name);
       expect(entry.summary).toBe(spell.description);
+      expect(entry.humor.length).toBeGreaterThan(10);
       expect(entry.notes.length).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it('has humorous help, advantages and stats for all 25 summonable creatures', () => {
+    const creatureSpells = SPELL_IDS.filter((id) => {
+      const category = SPELLS[id].category;
+      return category === 'summon' || category === 'dragon';
+    });
+    expect(creatureSpells).toHaveLength(25);
+    expect(Object.keys(CREATURE_HELP).sort()).toEqual([...creatureSpells].sort());
+    for (const id of creatureSpells) {
+      const def = CREATURES[id];
+      expect(def, id).toBeDefined();
+      const entry = creatureHelp(id, 2);
+      expect(entry.title).toBe(def.name);
+      expect(entry.summary).toBe(SPELLS[id].description);
+      expect(entry.humor.length).toBeGreaterThan(10);
+      expect(entry.features?.length).toBeGreaterThanOrEqual(3);
+      expect(fact(entry, 'Бой / защита')).toBe(`${def.combat} / ${def.defence}`);
+      expect(fact(entry, 'Текущий уровень')).toBe('2 / 8');
+      expect(fact(entry, 'Мана за призыв')).toBe(`${SPELLS[id].manaBase} × (L + 1) = ${SPELLS[id].manaBase * 3}`);
+      expect(entry.notes.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('spell humor matches creature humor for summon spells', () => {
+    const goblin = spellHelp('goblin', 1);
+    expect(goblin.humor).toBe(CREATURE_HELP.goblin.humor);
+    expect(spellHelp('magic_fire', 1).humor.length).toBeGreaterThan(10);
   });
 
   it('computes mana, range and next-level XP for the current level', () => {
