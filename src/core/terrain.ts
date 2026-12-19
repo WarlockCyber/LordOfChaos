@@ -144,7 +144,8 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
     noFly: true,
   }),
   bridge: t('bridge', 'Мост', {
-    elevation: 0.22,
+    // Deck height of the stone bridge model; units walk on top of it.
+    elevation: 0.55,
     moveCost: 4,
     color: 0xa07840,
     accent: 0x705020,

@@ -203,6 +203,9 @@ const SCENERY_MODEL_DEFS: Record<string, ModelAssetDef> = {
   rock_1: { file: 'models/pack/rock_1.glb', height: 1.05, clips: {} },
   rock_2: { file: 'models/pack/rock_2.glb', height: 0.95, clips: {} },
   rock_3: { file: 'models/pack/rock_3.glb', height: 1.0, clips: {} },
+  // KayKit Medieval Hexagon Pack (CC0): stone bridge variants for river crossings.
+  bridge_a: { file: 'models/kaykit/bridge/building_bridge_A.gltf', height: 1.25, clips: {} },
+  bridge_b: { file: 'models/kaykit/bridge/building_bridge_B.gltf', height: 1.25, clips: {} },
 };
 
 export const MODEL_ASSETS: Record<string, ModelAssetDef> = {

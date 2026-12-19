@@ -30,6 +30,7 @@ import {
   waterCornerMask,
 } from './waterTiles';
 import { makeNameLabel } from './nameLabel';
+import { findBridgeRuns, type BridgeRun } from './bridges';
 import type { GameView, RenderOptions } from './view';
 
 const TERRAIN_IDS = Object.keys(TERRAIN) as TerrainId[];
@@ -233,6 +234,8 @@ export class ThreeRenderer implements GameView {
   private fireViews = new Map<number, FireView>();
   private blobViews = new Map<number, BlobView>();
   private vineInstances: THREE.InstancedMesh[] = [];
+  /** Stone bridge models, one per contiguous bridge run (keyed by run bounds). */
+  private bridgeViews = new Map<string, THREE.Group>();
 
   constructor(options: ThreeRendererOptions = {}) {
     this.topDown = !!options.topDown;
@@ -443,6 +446,83 @@ export class ThreeRenderer implements GameView {
   private static cellHash(n: number): number {
     const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
     return v - Math.floor(v);
+  }
+
+  /**
+   * Stone bridges for river crossings. One KayKit Medieval bridge model spans
+   * the whole run of `bridge` cells: aligned along the run, stretched to its
+   * length and placed with its deck at the bridge terrain elevation. When the
+   * run crosses water, the water plate and earth bank were drawn underneath
+   * by the terrain loop.
+   */
+  private renderBridges(
+    offX: number,
+    offZ: number,
+    runs: BridgeRun[],
+    isRevealed: (x: number, y: number) => boolean,
+  ): void {
+    if (!this.scene) return;
+    // KayKit's hex bridges are authored for a hex grid, so their length runs
+    // diagonally in the source geometry: bridge_a along +60°, bridge_b along
+    // -60° (in the XZ plane). An inner alignment group turns each variant so
+    // its length lies along local +X and its width along local +Z; after that
+    // both variants measure 2.00 long, 0.384 wide, 1.25 tall.
+    const BRIDGE_ALIGN: Record<string, number> = {
+      bridge_a: Math.PI / 3,
+      bridge_b: -Math.PI / 3,
+    };
+    const MODEL_HEIGHT = 1.25;
+    const MODEL_LENGTH = 2.0;
+    const MODEL_WIDTH = 0.384;
+    // The stone deck covers most of the road cell width.
+    const TARGET_WIDTH = 0.88;
+    const widthScale = TARGET_WIDTH / MODEL_WIDTH;
+    const deckElev = Math.max(0.06, TERRAIN.bridge.elevation);
+    const active = new Set<string>();
+    runs.forEach((run, index) => {
+      // Keep a bridge hidden until all of its cells are explored, otherwise the
+      // model would stick out of the fog of war.
+      if (!run.cells.every((cell) => isRevealed(cell.x, cell.y))) return;
+      const key = `${run.x0},${run.y0},${run.x1},${run.y1},${run.horizontal ? 'h' : 'v'}`;
+      let view = this.bridgeViews.get(key);
+      if (!view) {
+        const assetKey = index % 2 === 0 ? 'bridge_a' : 'bridge_b';
+        const asset = modelLibrary.get(assetKey);
+        if (asset === undefined) {
+          void modelLibrary.load(assetKey);
+          return;
+        }
+        if (!asset) return;
+        const inner = cloneSkeleton(asset.scene) as THREE.Group;
+        inner.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.frustumCulled = false;
+        });
+        inner.rotation.y = BRIDGE_ALIGN[assetKey] ?? 0;
+        // Outer group: world placement, run direction and length/width scaling.
+        view = new THREE.Group();
+        view.add(inner);
+        this.scene?.add(view);
+        this.bridgeViews.set(key, view);
+      }
+      const length = (run.horizontal ? run.x1 - run.x0 + 1 : run.y1 - run.y0 + 1) + 0.12;
+      const lengthScale = length / MODEL_LENGTH;
+      const cx = (run.x0 + run.x1) / 2 - offX;
+      const cz = (run.y0 + run.y1) / 2 - offZ;
+      view.visible = true;
+      view.position.set(cx, deckElev - MODEL_HEIGHT, cz);
+      // Local +X is the bridge length: keep it along world X for east-west
+      // runs and turn it onto world Z for north-south runs.
+      view.rotation.y = run.horizontal ? 0 : Math.PI / 2;
+      view.scale.set(lengthScale, 1, widthScale);
+      active.add(key);
+    });
+    for (const [key, view] of this.bridgeViews) {
+      if (!active.has(key)) view.visible = false;
+    }
   }
 
   /** Place scenery models (trees, rocks, vines, cauldrons) and fire/blob views. */
@@ -1814,8 +1894,18 @@ export class ThreeRenderer implements GameView {
     const waterCounters = new Array<number>(WATER_MASK_COUNT).fill(0);
     const waterIds: number[][] = Array.from({ length: WATER_MASK_COUNT }, () => []);
     const waterBankIds: number[] = [];
-    const isWaterCell = (cx: number, cy: number): boolean =>
-      cx >= 0 && cy >= 0 && cx < w && cy < h && state.terrain[cy * w + cx] === 'water';
+    // Water crossings are runs of `bridge` cells; over water their cells are
+    // drawn with the water plate + bank underneath the bridge model.
+    const bridgeRuns = findBridgeRuns(w, h, state.terrain);
+    const bridgeWaterCells = new Set<number>();
+    for (const run of bridgeRuns) {
+      if (run.overWater) for (const cell of run.cells) bridgeWaterCells.add(cell.index);
+    }
+    const isWaterCell = (cx: number, cy: number): boolean => {
+      if (cx < 0 || cy < 0 || cx >= w || cy >= h) return false;
+      const idx = cy * w + cx;
+      return state.terrain[idx] === 'water' || bridgeWaterCells.has(idx);
+    };
     const fogIds: number[] = [];
     const portal = state.portal && state.portal.active ? state.portal : null;
     // Terrain cells drawn as a low ground tile with a 3D model on top.
@@ -1870,12 +1960,17 @@ export class ThreeRenderer implements GameView {
         }
         // Special cells render a low ground tile with a 3D object on top instead
         // of a textured cube: fire/blob reveal the scorched/base ground beneath.
+        // Bridges over water show the river underneath the stone bridge model.
         const id: TerrainId =
           trueId === 'fire'
             ? fireBase.get(index) ?? 'floor'
             : trueId === 'blob'
               ? blobBase.get(index) ?? 'grass'
-              : GROUND_OVERRIDE[trueId] ?? trueId;
+              : trueId === 'bridge'
+                ? bridgeWaterCells.has(index)
+                  ? 'water'
+                  : 'grass'
+                : GROUND_OVERRIDE[trueId] ?? trueId;
         if (id === 'water') {
           // Rounded water plate + earth bank underneath.
           const mask = waterCornerMask(isWaterCell, x, y);
@@ -1938,6 +2033,9 @@ export class ThreeRenderer implements GameView {
       this.fogMesh.instanceMatrix.needsUpdate = true;
       this.fogMesh.boundingSphere = null;
     }
+
+    // --- Stone bridges across rivers and ponds -----------------------------
+    this.renderBridges(offX, offZ, bridgeRuns, isRevealed);
 
     // --- Scenery models on terrain cells (trees in forests, cauldrons) -----
     this.renderDecor(state, offX, offZ, decorCells);
@@ -2349,6 +2447,10 @@ export class ThreeRenderer implements GameView {
       for (const view of this.doorViews.values()) {
         this.scene.remove(view.group);
       }
+      for (const view of this.bridgeViews.values()) {
+        this.scene.remove(view);
+      }
+      this.bridgeViews.clear();
       for (const view of this.fireViews.values()) {
         this.scene.remove(view.group);
         view.dispose();

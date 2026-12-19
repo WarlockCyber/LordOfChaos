@@ -45,17 +45,12 @@ function manyColouredLand(): string[] {
   const m = new MapBuilder(36, 36, 'g');
   // Swamp in the north-west.
   m.rect(2, 2, 8, 7, 's');
-  // Winding river with two bridges; each bridge spans the full two-cell
-  // river width (the river meanders, so its columns depend on Y).
+  // Winding river (two cells wide; the river meanders, so its columns depend
+  // on Y). Two bridges cross it on the east-west roads.
   for (let y = 0; y < 36; y++) {
     const rx = 17 + Math.round(Math.sin(y / 4) * 1.5);
     m.set(rx, y, 'w');
     m.set(rx + 1, y, 'w');
-  }
-  for (const y of [8, 27]) {
-    const rx = 17 + Math.round(Math.sin(y / 4) * 1.5);
-    m.set(rx, y, 'b');
-    m.set(rx + 1, y, 'b');
   }
   // Woods.
   m.disc(29, 7, 4, 'f');
@@ -72,11 +67,15 @@ function manyColouredLand(): string[] {
   };
   house(4, 12);
   house(27, 12);
-  // Roads between the starting places and the bridges.
-  m.hline(9, 17, 9, 'r');
-  m.hline(19, 26, 9, 'r');
-  m.hline(9, 17, 26, 'r');
-  m.hline(19, 26, 26, 'r');
+  // Roads from the starting places to the river banks; the two bridges span
+  // the full river width right on the road rows.
+  for (const y of [9, 26]) {
+    const rx = 17 + Math.round(Math.sin(y / 4) * 1.5);
+    m.hline(9, rx - 1, y, 'r');
+    m.hline(rx + 2, 26, y, 'r');
+    m.set(rx, y, 'b');
+    m.set(rx + 1, y, 'b');
+  }
   m.vline(9, 9, 26, 'r');
   m.vline(26, 9, 26, 'r');
   return m.toStrings();
