@@ -21,6 +21,12 @@ import { createFire, type FireView } from './fire';
 import { createPortal, type PortalView } from './portal';
 import { createBlobTile, type BlobView } from './blob';
 import { getVineVariants } from './vines';
+import {
+  WATER_MASK_COUNT,
+  buildWaterTileGeometry,
+  makeWaterBankTexture,
+  waterCornerMask,
+} from './waterTiles';
 import { makeNameLabel } from './nameLabel';
 import type { GameView, RenderOptions } from './view';
 
@@ -29,6 +35,10 @@ const CAPACITY = 40 * 40;
 const MOVE_MS_PER_CELL = 240;
 const DEATH_MS = 900;
 const CAM_OFFSET = new THREE.Vector3(40, 42, 40);
+/** Top of the water surface plate (same height the old water box had). */
+const WATER_SURFACE_Y = 0.06;
+/** Height of the earth bank under water cells (visible at rounded corners). */
+const WATER_BANK_HEIGHT = 0.035;
 
 type AnyTexSource = HTMLCanvasElement | HTMLImageElement;
 function makeCanvasTexture(canvas: AnyTexSource): THREE.CanvasTexture<AnyTexSource> {
@@ -156,6 +166,12 @@ export class ThreeRenderer implements GameView {
   private scene: THREE.Scene | null = null;
   private camera: THREE.OrthographicCamera | null = null;
   private tileMeshes = new Map<TerrainId, THREE.InstancedMesh>();
+  /** Rounded water surface plates, one InstancedMesh per corner mask. */
+  private waterMeshes: THREE.InstancedMesh[] = [];
+  /** Low earth bank boxes under water cells (visible in rounded-off corners). */
+  private waterBankMesh: THREE.InstancedMesh | null = null;
+  private waterMaterial: THREE.MeshLambertMaterial | null = null;
+  private waterBankMaterial: THREE.MeshLambertMaterial | null = null;
   private fogMesh: THREE.InstancedMesh | null = null;
   private reachMesh: THREE.InstancedMesh | null = null;
   private rangeMesh: THREE.InstancedMesh | null = null;
@@ -239,6 +255,8 @@ export class ThreeRenderer implements GameView {
 
     const boxGeo = new THREE.BoxGeometry(1, 1, 1);
     for (const id of TERRAIN_IDS) {
+      // Water is drawn as rounded flat plates on an earth bank instead of boxes.
+      if (id === 'water') continue;
       const tex = this.getTexture(`tile:${id}`, () => tileCanvasWithBase(id, TERRAIN[id].color));
       const mat = new THREE.MeshLambertMaterial({ map: tex });
       const mesh = new THREE.InstancedMesh(boxGeo, mat, CAPACITY);
@@ -251,6 +269,36 @@ export class ThreeRenderer implements GameView {
       scene.add(mesh);
       this.tileMeshes.set(id, mesh);
     }
+
+    // Rounded water: 16 flat plate variants (which corners curve away from
+    // land) sharing one material, over a low earth bank box per water cell.
+    const waterTex = this.getTexture('tile:water', () =>
+      tileCanvasWithBase('water', TERRAIN.water.color),
+    );
+    this.waterMaterial = new THREE.MeshLambertMaterial({ map: waterTex });
+    for (let mask = 0; mask < WATER_MASK_COUNT; mask++) {
+      const geo = buildWaterTileGeometry(mask);
+      const mesh = new THREE.InstancedMesh(geo, this.waterMaterial, CAPACITY);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.userData.tileIds = [] as number[];
+      scene.add(mesh);
+      this.waterMeshes.push(mesh);
+    }
+    const bankTex = this.getTexture('tile:waterbank', makeWaterBankTexture);
+    this.waterBankMaterial = new THREE.MeshLambertMaterial({ map: bankTex });
+    const bankMesh = new THREE.InstancedMesh(boxGeo, this.waterBankMaterial, CAPACITY);
+    bankMesh.count = 0;
+    bankMesh.frustumCulled = false;
+    bankMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    bankMesh.castShadow = false;
+    bankMesh.receiveShadow = true;
+    bankMesh.userData.tileIds = [] as number[];
+    scene.add(bankMesh);
+    this.waterBankMesh = bankMesh;
 
     const fogMat = new THREE.MeshBasicMaterial({ color: 0x0d0d15 });
     this.fogMesh = new THREE.InstancedMesh(boxGeo, fogMat, CAPACITY);
@@ -622,9 +670,11 @@ export class ThreeRenderer implements GameView {
     if (!this.scene) return;
     for (const id of TERRAIN_IDS) {
       const img = hdTileImage(id, 128);
-      const mesh = this.tileMeshes.get(id);
-      if (!img || !mesh) continue;
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat =
+        id === 'water'
+          ? this.waterMaterial
+          : (this.tileMeshes.get(id)?.material as THREE.MeshLambertMaterial | undefined);
+      if (!img || !mat) continue;
       const old = this.texCache.get(`tile:${id}`);
       const tex = makeCanvasTexture(img);
       this.texCache.set(`tile:${id}`, tex);
@@ -1705,6 +1755,11 @@ export class ThreeRenderer implements GameView {
       counters.set(id, 0);
       tileIds.set(id, []);
     }
+    const waterCounters = new Array<number>(WATER_MASK_COUNT).fill(0);
+    const waterIds: number[][] = Array.from({ length: WATER_MASK_COUNT }, () => []);
+    const waterBankIds: number[] = [];
+    const isWaterCell = (cx: number, cy: number): boolean =>
+      cx >= 0 && cy >= 0 && cx < w && cy < h && state.terrain[cy * w + cx] === 'water';
     const fogIds: number[] = [];
     const portal = state.portal && state.portal.active ? state.portal : null;
     // Terrain cells drawn as a low ground tile with a 3D model on top.
@@ -1765,6 +1820,28 @@ export class ThreeRenderer implements GameView {
             : trueId === 'blob'
               ? blobBase.get(index) ?? 'grass'
               : GROUND_OVERRIDE[trueId] ?? trueId;
+        if (id === 'water') {
+          // Rounded water plate + earth bank underneath.
+          const mask = waterCornerMask(isWaterCell, x, y);
+          const wn = waterCounters[mask];
+          const plate = this.waterMeshes[mask];
+          if (plate && wn < CAPACITY) {
+            this.tmpPos.set(wx, WATER_SURFACE_Y, wz);
+            this.tmpScale.set(1, 1, 1);
+            this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+            plate.setMatrixAt(wn, this.tmpMatrix);
+            waterIds[mask].push(index);
+            waterCounters[mask] = wn + 1;
+          }
+          if (this.waterBankMesh && waterBankIds.length < CAPACITY) {
+            this.tmpPos.set(wx, WATER_BANK_HEIGHT / 2, wz);
+            this.tmpScale.set(1, WATER_BANK_HEIGHT, 1);
+            this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+            this.waterBankMesh.setMatrixAt(waterBankIds.length, this.tmpMatrix);
+            waterBankIds.push(index);
+          }
+          continue;
+        }
         const elev = Math.max(0.06, TERRAIN[id].elevation);
         const n = counters.get(id)!;
         const mesh = this.tileMeshes.get(id)!;
@@ -1777,11 +1854,27 @@ export class ThreeRenderer implements GameView {
       }
     }
     for (const id of TERRAIN_IDS) {
-      const mesh = this.tileMeshes.get(id)!;
+      const mesh = this.tileMeshes.get(id);
+      if (!mesh) continue;
       mesh.count = counters.get(id)!;
       mesh.userData.tileIds = tileIds.get(id)!;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.boundingSphere = null;
+    }
+    for (let mask = 0; mask < this.waterMeshes.length; mask++) {
+      const mesh = this.waterMeshes[mask];
+      mesh.count = waterCounters[mask];
+      mesh.userData.tileIds = waterIds[mask];
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.boundingSphere = null;
+      mesh.visible = mesh.count > 0;
+    }
+    if (this.waterBankMesh) {
+      this.waterBankMesh.count = waterBankIds.length;
+      this.waterBankMesh.userData.tileIds = waterBankIds;
+      this.waterBankMesh.instanceMatrix.needsUpdate = true;
+      this.waterBankMesh.boundingSphere = null;
+      this.waterBankMesh.visible = waterBankIds.length > 0;
     }
     if (this.fogMesh) {
       this.fogMesh.count = fogIds.length;
@@ -2094,6 +2187,10 @@ export class ThreeRenderer implements GameView {
     for (const mesh of this.tileMeshes.values()) {
       if (mesh.count > 0) pickables.push(mesh);
     }
+    for (const mesh of this.waterMeshes) {
+      if (mesh.count > 0) pickables.push(mesh);
+    }
+    if (this.waterBankMesh && this.waterBankMesh.count > 0) pickables.push(this.waterBankMesh);
     if (this.fogMesh && this.fogMesh.count > 0) pickables.push(this.fogMesh);
     // Scenery props (trees, rocks, walls, vines) are clickable as their cell.
     for (const inst of this.decorInstances.values()) {
@@ -2204,6 +2301,16 @@ export class ThreeRenderer implements GameView {
       for (const inst of this.vineInstances) {
         this.scene.remove(inst);
       }
+      for (const mesh of this.waterMeshes) {
+        this.scene.remove(mesh);
+        mesh.geometry.dispose();
+        mesh.dispose();
+      }
+      if (this.waterBankMesh) {
+        this.scene.remove(this.waterBankMesh);
+        this.waterBankMesh.dispose();
+        this.waterBankMesh = null;
+      }
       if (this.portalView) {
         this.scene.remove(this.portalView.group);
         this.portalView.dispose();
@@ -2216,6 +2323,11 @@ export class ThreeRenderer implements GameView {
     this.fireViews.clear();
     this.blobViews.clear();
     this.vineInstances = [];
+    this.waterMeshes = [];
+    this.waterMaterial?.dispose();
+    this.waterMaterial = null;
+    this.waterBankMaterial?.dispose();
+    this.waterBankMaterial = null;
     this.scene = null;
     this.camera = null;
     this.tileMeshes.clear();
