@@ -60,7 +60,7 @@ function makeWhiteTexture(): THREE.CanvasTexture<AnyTexSource> {
  */
 function groundElevation(id: TerrainId | undefined): number {
   let base: TerrainId = id ?? 'floor';
-  if (base === 'door' || base === 'portal' || base === 'cauldron' || base === 'forest' || base === 'wall') base = 'floor';
+  if (base === 'door' || base === 'portal' || base === 'cauldron' || base === 'forest') base = 'floor';
   if (base === 'rock' || base === 'vine' || base === 'blob') base = 'grass';
   return Math.max(0.06, TERRAIN[base]?.elevation ?? 0.1);
 }
@@ -357,14 +357,14 @@ export class ThreeRenderer implements GameView {
     return v - Math.floor(v);
   }
 
-  /** Place scenery models (trees, walls, rocks, vines, cauldrons) and fire/blob views. */
+  /** Place scenery models (trees, rocks, vines, cauldrons) and fire/blob views. */
   private renderDecor(
     state: GameState,
     offX: number,
     offZ: number,
     decorCells: {
       index: number;
-      kind: 'forest' | 'cauldron' | 'door' | 'fire' | 'wall' | 'rock' | 'vine' | 'blob';
+      kind: 'forest' | 'cauldron' | 'door' | 'fire' | 'rock' | 'vine' | 'blob';
     }[],
   ): void {
     if (!this.scene) return;
@@ -426,18 +426,6 @@ export class ThreeRenderer implements GameView {
           },
           cell.index,
         );
-      } else if (cell.kind === 'wall') {
-        // The wall model's long axis is Z: yaw 0 runs along Z (walls above and
-        // below), yaw PI/2 runs along X (walls to the left and right).
-        const ground = Math.max(0.06, TERRAIN.floor.elevation);
-        const sideWalls = (isWallLike(x - 1, y) ? 1 : 0) + (isWallLike(x + 1, y) ? 1 : 0);
-        const frontWalls = (isWallLike(x, y - 1) ? 1 : 0) + (isWallLike(x, y + 1) ? 1 : 0);
-        let angle: number;
-        if (sideWalls > frontWalls) angle = Math.PI / 2;
-        else if (frontWalls > sideWalls) angle = 0;
-        else if (sideWalls > 0) angle = h2 < 0.5 ? Math.PI / 2 : 0;
-        else angle = h2 < 0.5 ? 0 : Math.PI / 2;
-        push('wall_stone', { x: x - offX, y: ground, z: y - offZ, angle, scale: 1 }, cell.index);
       } else if (cell.kind === 'vine') {
         const ground = Math.max(0.06, TERRAIN.grass.elevation);
         vineCells.push({
@@ -1722,14 +1710,13 @@ export class ThreeRenderer implements GameView {
     // Terrain cells drawn as a low ground tile with a 3D model on top.
     const decorCells: {
       index: number;
-      kind: 'forest' | 'cauldron' | 'door' | 'fire' | 'wall' | 'rock' | 'vine' | 'blob';
+      kind: 'forest' | 'cauldron' | 'door' | 'fire' | 'rock' | 'vine' | 'blob';
     }[] = [];
     const GROUND_OVERRIDE: Partial<Record<TerrainId, TerrainId>> = {
       forest: 'grass',
       cauldron: 'floor',
       door: 'floor',
       portal: 'floor',
-      wall: 'floor',
       rock: 'grass',
       vine: 'grass',
     };
@@ -1764,7 +1751,6 @@ export class ThreeRenderer implements GameView {
           trueId === 'cauldron' ||
           trueId === 'door' ||
           trueId === 'fire' ||
-          trueId === 'wall' ||
           trueId === 'rock' ||
           trueId === 'vine' ||
           trueId === 'blob'

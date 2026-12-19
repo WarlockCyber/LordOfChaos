@@ -177,8 +177,8 @@ Kay Lousberg, `public/models/kaykit/items/`, лицензия рядом:
 | Террейн | Модель | Источник |
 |---|---|---|
 | forest | сосна A / B (`tree_a`, `tree_b`, `public/models/kaykit/nature/tree_single_*.gltf`) | KayKit Medieval Hexagon Pack 1.0 (CC0, Kay Lousberg) |
+| wall | без изменений — высокий тайл-коробка с HD-текстурой кладки (не объект обстановки) | — |
 | rock | валун 1–3 (`rock_1`, `rock_2`, `rock_3`, `public/models/pack/rock_*.glb`); вариант, поворот и масштаб — по клетке | Quaternius Nature Pack (CC0) |
-| wall | каменная панель (`wall_stone`, `public/models/pack/stone_wall.glb`); длинная ось модели — Z, поворот подбирается по соседним стенам и дверям | Quaternius Modular Dungeon Pack (CC0) |
 | vine | процедурные заросли лиан (`src/render/vines.ts`): 2 варианта спиральных стеблей с листьями и цветками, сгруппированных в одну геометрию | собственная модель из примитивов three.js |
 | blob | процедурная лужа слизи (`src/render/blob.ts`): неровная лужа, вращающийся вихрь, всплывающие пузыри, зелёное свечение | собственная модель из примитивов three.js |
 | fire | процедурное пламя (`src/render/fire.ts`), под ним базовая земля | собственная модель |

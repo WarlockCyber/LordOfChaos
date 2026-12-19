@@ -203,8 +203,6 @@ const SCENERY_MODEL_DEFS: Record<string, ModelAssetDef> = {
   rock_1: { file: 'models/pack/rock_1.glb', height: 1.05, clips: {} },
   rock_2: { file: 'models/pack/rock_2.glb', height: 0.95, clips: {} },
   rock_3: { file: 'models/pack/rock_3.glb', height: 1.0, clips: {} },
-  // Quaternius Modular Dungeon Pack (CC0): stone wall panel (long axis along Z).
-  wall_stone: { file: 'models/pack/stone_wall.glb', height: 1.45, clips: {} },
 };
 
 export const MODEL_ASSETS: Record<string, ModelAssetDef> = {
