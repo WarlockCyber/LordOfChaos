@@ -2,7 +2,6 @@
 // original: 8x8 map tiles, 16x16 unit sprites, bright ink on black, hard pixel
 // edges. Everything here is generated in code — no original game assets are
 // bundled or loaded.
-import { Texture } from 'pixi.js';
 import type { TerrainId } from '../core/types';
 
 /** Palette in the ZX Spectrum bright colour range. */
@@ -541,11 +540,10 @@ export function itemArtKey(def: {
 }
 
 // ---------------------------------------------------------------------------
-// Canvas and Pixi texture caches
+// Canvas cache
 // ---------------------------------------------------------------------------
 
 const canvasCache = new Map<string, HTMLCanvasElement>();
-const textureCache = new Map<string, Texture>();
 
 function drawArt(ctx: CanvasRenderingContext2D, rows: string[]): void {
   const height = rows.length;
@@ -609,30 +607,6 @@ export function itemCanvas(key: ItemArtKey): HTMLCanvasElement {
   return buildCanvas(`item:${key}`, ITEM_ART[key] as unknown as string[]);
 }
 
-function canvasTexture(key: string, canvas: HTMLCanvasElement): Texture {
-  const cached = textureCache.get(key);
-  if (cached) return cached;
-  const tex = Texture.from(canvas);
-  tex.source.scaleMode = 'nearest';
-  textureCache.set(key, tex);
-  return tex;
-}
-
-export function tileTexture(id: TerrainId): Texture {
-  return canvasTexture(`tile:${id}`, tileCanvas(id));
-}
-
-export function unitTexture(kind: 'wizard' | 'creature', defId: string): Texture {
-  const key: UnitSpriteKey = kind === 'wizard' ? 'wizard' : creatureSprite(defId);
-  return canvasTexture(`unit:${key}`, unitCanvas(kind, defId));
-}
-
-export function itemTexture(key: ItemArtKey): Texture {
-  return canvasTexture(`item:${key}`, itemCanvas(key));
-}
-
 export function clearArtCache(): void {
-  for (const tex of textureCache.values()) tex.destroy(true);
-  textureCache.clear();
   canvasCache.clear();
 }

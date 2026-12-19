@@ -35,6 +35,13 @@ const CAPACITY = 40 * 40;
 const MOVE_MS_PER_CELL = 240;
 const DEATH_MS = 900;
 const CAM_OFFSET = new THREE.Vector3(40, 42, 40);
+/** Camera height for the top-down view (looks straight down, north up). */
+const TOP_DOWN_HEIGHT = 60;
+
+export interface ThreeRendererOptions {
+  /** Top-down orthographic camera instead of the isometric one (3D view from above). */
+  topDown?: boolean;
+}
 /** Top of the water surface plate (same height the old water box had). */
 const WATER_SURFACE_Y = 0.06;
 /** Height of the earth bank under water cells (visible at rounded corners). */
@@ -161,6 +168,7 @@ interface UnitView {
 }
 
 export class ThreeRenderer implements GameView {
+  private readonly topDown: boolean;
   private host: HTMLElement | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
@@ -215,6 +223,10 @@ export class ThreeRenderer implements GameView {
   private blobViews = new Map<number, BlobView>();
   private vineInstances: THREE.InstancedMesh[] = [];
 
+  constructor(options: ThreeRendererOptions = {}) {
+    this.topDown = !!options.topDown;
+  }
+
   async init(host: HTMLElement): Promise<void> {
     this.host = host;
 
@@ -248,7 +260,13 @@ export class ThreeRenderer implements GameView {
     this.scene = scene;
 
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
-    camera.position.set(40, 42, 40);
+    if (this.topDown) {
+      // Straight down, map north (-Z) at the top of the screen.
+      camera.up.set(0, 0, -1);
+      camera.position.set(0, TOP_DOWN_HEIGHT, 0);
+    } else {
+      camera.position.copy(CAM_OFFSET);
+    }
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
     this.camera = camera;
@@ -1020,6 +1038,7 @@ export class ThreeRenderer implements GameView {
 
   /** Camera offset for the current yaw (front -> right -> back -> left). */
   private cameraOffset(): THREE.Vector3 {
+    if (this.topDown) return new THREE.Vector3(0, TOP_DOWN_HEIGHT, 0);
     const theta = this.camAngle;
     const c = Math.cos(theta);
     const s = Math.sin(theta);
@@ -1032,11 +1051,14 @@ export class ThreeRenderer implements GameView {
 
   /** Rotate the camera one quarter turn clockwise (dir=1) or counter-clockwise. */
   rotateView(dir: 1 | -1): void {
+    // The top-down view is fixed north-up: no rotation.
+    if (this.topDown) return;
     this.camTargetAngle += dir * (Math.PI / 2);
   }
 
   /** Ease the camera toward the target yaw; called every animation frame. */
   private updateCameraRotation(dt: number): void {
+    if (this.topDown) return;
     const diff = this.camTargetAngle - this.camAngle;
     if (Math.abs(diff) < 0.0005) {
       if (this.camAngle !== this.camTargetAngle) {
@@ -1071,6 +1093,7 @@ export class ThreeRenderer implements GameView {
   }
 
   viewAngle(): number {
+    if (this.topDown) return 0;
     const q = Math.round(this.camTargetAngle / (Math.PI / 2));
     return ((q % 4) + 4) % 4;
   }
@@ -1085,6 +1108,8 @@ export class ThreeRenderer implements GameView {
    * camera quarter turn. Only walls are tall enough to hide a unit.
    */
   private isOccludedByWall(state: GameState, x: number, y: number): boolean {
+    // From straight above a wall only covers its own cell: nothing is hidden.
+    if (this.topDown) return false;
     const theta = this.camAngle;
     const ox = Math.cos(theta) + Math.sin(theta);
     const oz = Math.cos(theta) - Math.sin(theta);

@@ -132,11 +132,10 @@ public/landing/hd/
 | cauldron | blue_fountain | cobble_blood1 |
 | portal | portal | тёмно-синий фон |
 
-**Где используются в игре.** Оба рендерера (`src/render/threeRenderer.ts`,
-`src/render/renderer.ts`) при старте вызывают `loadHdAssets()` из
-`src/render/hd.ts` и после загрузки подменяют текстуры тайлов на HD-версии:
-3D-вид берёт `tiles/topdown/<id>-128.png`, плоский 2D-вид — `<id>-32.png`
-(тайл 32 px), иконки предметов — `items/*-128.png`. Сгенерированный
+**Где используются в игре.** Рендерер (`src/render/threeRenderer.ts`) при
+старте вызывает `loadHdAssets()` из `src/render/hd.ts` и после загрузки
+подменяет текстуры тайлов на HD-версии: `tiles/topdown/<id>-128.png`,
+иконки предметов — `items/*-128.png` (используются в обоих видах камеры). Сгенерированный
 пиксель-арт из `art.ts` остаётся запасным вариантом, пока HD-картинки не
 загрузились или если их нет.
 

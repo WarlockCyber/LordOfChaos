@@ -1,6 +1,6 @@
 // Shared unit name label: a small canvas with the unit name on a dark rounded
 // plate outlined in the owner's colour. Used by both the 3D view (as a sprite
-// texture) and the 2D view (as a Pixi texture) while the Alt key is held.
+// texture) while the Alt key is held.
 
 const SCALE = 2;
 const FONT_PX = 20;

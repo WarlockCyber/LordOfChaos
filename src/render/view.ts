@@ -18,7 +18,7 @@ export interface CellPoint {
   clientY?: number;
 }
 
-/** Common interface for map views (flat Pixi renderer, 3D isometric renderer). */
+/** Common interface for map views (isometric and top-down 3D cameras). */
 export interface GameView {
   init(host: HTMLElement): Promise<void>;
   render(state: GameState, opts: RenderOptions): void;
@@ -26,7 +26,7 @@ export interface GameView {
   pick(clientX: number, clientY: number): { x: number; y: number } | null;
   /** Convert a map cell to viewport client coordinates. */
   cellToClient(x: number, y: number): { x: number; y: number } | null;
-  /** Optional zoom control (used by the 3D view). */
+  /** Optional zoom control (both 3D camera modes support it). */
   zoomBy?(factor: number): void;
   /** Optional camera rotation by quarter turns (used by the 3D view). */
   rotateView?(dir: 1 | -1): void;

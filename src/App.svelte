@@ -47,7 +47,6 @@
   import { CREATURES, hasFlag } from './core/creatures';
   import { SPELL_IDS, SPELLS, spellRange } from './core/spells';
   import { SCENARIOS } from './core/scenarios';
-  import { GameRenderer } from './render/renderer';
   import { ThreeRenderer } from './render/threeRenderer';
   import type { GameView } from './render/view';
   import { distance } from './core/map';
@@ -300,7 +299,8 @@
     void key;
     if (screen !== 'game' || !hostEl) return;
     if (renderer) return;
-    const r: GameView = viewMode === 'iso' ? new ThreeRenderer() : new GameRenderer();
+    // Both view modes are 3D: isometric camera or a straight top-down camera.
+    const r: GameView = viewMode === 'iso' ? new ThreeRenderer() : new ThreeRenderer({ topDown: true });
     renderer = r;
     r.init(hostEl).then(() => {
       (window as unknown as { __locRenderer?: GameView }).__locRenderer = r;
@@ -1289,7 +1289,7 @@
           <label>Вид:
             <select bind:value={viewMode}>
               <option value="iso">3D (изометрия)</option>
-              <option value="flat">2D (сверху)</option>
+              <option value="flat">3D (сверху)</option>
             </select>
           </label>
           <button class="primary" onclick={startGame}>Начать сценарий</button>
@@ -1587,15 +1587,13 @@
 {:else if game}
   <div class="game">
     <div class="map-wrap">
-      {#if viewMode === 'iso'}
-        <div class="zoom-controls">
-          <button title="Приблизить" onclick={() => renderer?.zoomBy?.(1.2)}>+</button>
-          <button title="Отдалить" onclick={() => renderer?.zoomBy?.(1 / 1.2)}>−</button>
-        </div>
-      {/if}
+      <div class="zoom-controls">
+        <button title="Приблизить" onclick={() => renderer?.zoomBy?.(1.2)}>+</button>
+        <button title="Отдалить" onclick={() => renderer?.zoomBy?.(1 / 1.2)}>−</button>
+      </div>
       {#if game.mission && (game.mission.bonusTurnsLeft ?? 0) > 0}
         {@const turnsLeft = game.mission.bonusTurnsLeft ?? 0}
-        <div class="bonus-timer" class:shifted={viewMode === 'iso'} title="Ходов на дополнительную цель">
+        <div class="bonus-timer shifted" title="Ходов на дополнительную цель">
           <span class="bonus-timer-icon">⏳</span>
           <span class="bonus-timer-text">Доп. цель: <b>{turnsLeft}</b> {turnsLeft === 1 ? 'ход' : turnsLeft < 5 ? 'хода' : 'ходов'}</span>
         </div>
@@ -1739,7 +1737,7 @@
         <button onclick={saveManual} disabled={busy} title="Сохранить в ручной слот">Сохранить</button>
         <button onclick={loadManualSave} disabled={busy} title={manualInfo ? `${manualInfo.scenarioName}, раунд ${manualInfo.turn}` : 'Ручное сохранение не найдено'}>Загрузить</button>
         <button onclick={exportSave} disabled={busy} title="Скачать сохранение файлом">Экспорт</button>
-        <button onclick={toggleViewMode} title="Переключить 3D/2D (клавиша V)">Вид: {viewMode === 'iso' ? '3D' : '2D'}</button>
+        <button onclick={toggleViewMode} title="Переключить вид: изометрия / сверху (клавиша V)">Вид: {viewMode === 'iso' ? '3D' : 'сверху'}</button>
         <button onclick={toggleSound} title="Звук вкл/выкл">{muted ? '♪ выкл' : '♪ вкл'}</button>
         <button onclick={() => { if (game && game.phase === 'playing') persistAuto(); backToMenu(); }} title="Сохранить и выйти в меню">В меню</button>
       </div>
