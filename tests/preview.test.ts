@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SPELL_IDS, SPELLS } from '../src/core/spells';
+import { CREATURE_LIST } from '../src/core/creatures';
+import { MODEL_ASSETS, UNIT_MODELS } from '../src/render/models';
 import { spellPreviewColor, spellPreviewKind, spellPreviewUses3d } from '../src/render/spellPreview';
 
 describe('spell preview mapping', () => {
@@ -59,5 +61,23 @@ describe('spell preview mapping', () => {
       expect(spellPreviewColor(id), id).toMatch(/^#[0-9a-f]{6}$/);
     }
     expect(spellPreviewColor('unknown_spell')).toBe('#c8a8ff');
+  });
+
+  it('gives every creature a unique, lazy-or-eager model asset that exists on disk', () => {
+    expect(CREATURE_LIST.length).toBe(47);
+    const modelFiles = new Set(
+      Object.keys(import.meta.glob('../public/models/**/*.{gltf,glb}')).map((p) => p.replace(/^.*\/public\//, '')),
+    );
+    const seen = new Map<string, string>();
+    for (const creature of CREATURE_LIST) {
+      const model = UNIT_MODELS[creature.id];
+      expect(model, `model for ${creature.id}`).toBeDefined();
+      const def = MODEL_ASSETS[model.asset];
+      expect(def, `asset ${model.asset} for ${creature.id}`).toBeDefined();
+      expect(modelFiles.has(def.file), def.file).toBe(true);
+      const previous = seen.get(model.asset);
+      expect(previous, `${creature.id} shares ${model.asset} with ${previous}`).toBeUndefined();
+      seen.set(model.asset, creature.id);
+    }
   });
 });

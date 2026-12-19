@@ -10,6 +10,7 @@
 |---|---|---|---|---|
 | KayKit Character Pack: Adventurers 1.0 | Kay Lousberg | CC0 1.0 | `public/models/kaykit/Mage.glb`, `LICENSE_KayKit.txt` | <https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0> · <https://kaylousberg.itch.io/kaykit-adventurers> |
 | Quaternius Ultimate Monsters | Quaternius | CC0 1.0 | `public/models/q/*.gltf`, `License_Quaternius.txt` | <https://quaternius.com/packs/ultimatemonsters.html> |
+| Quaternius Cute Monsters, Ultimate Monsters (Big/Flying/Blob), Ultimate Animated Animals, Ultimate Dinosaurs, RPG Characters, Animated Women | Quaternius | CC0 1.0 | `public/models/pack/*.gltf`/`.glb`, `LICENSE_Quaternius.txt` | <https://quaternius.com> |
 | Free 3D Game Animations (spider) | Jaehyun Cho (GameShipKit) | CC0 1.0 | `public/models/creatures/spider.glb`, `LICENSE_GameShipKit_Spider.txt` | <https://github.com/johnisking/free-3d-game-animations> |
 | KayKit Character Pack: Skeletons 1.0 | Kay Lousberg | CC0 1.0 | `public/models/campaign/skeletons/Skeleton_*.glb`, `LICENSE_KayKit_Skeletons.txt` | <https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0> |
 | KayKit Character Pack: Adventurers 1.0 | Kay Lousberg | CC0 1.0 | `public/models/campaign/adventurers/{Knight,Barbarian,Rogue_Hooded}.glb`, `LICENSE_KayKit_Adventurers.txt` | <https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0> |
@@ -34,46 +35,91 @@
 
 ## Соответствие существ (см. `src/render/models.ts`)
 
-| Существо | Модель | Масштаб |
+У каждого существа своя уникальная модель (проверяется тестом
+`tests/preview.test.ts`). Модели из `public/models/pack/` помечены `lazy: true`:
+они загружаются по требованию — при открытии справки/превью или при первом
+появлении существа на карте, — поэтому старт партии не скачивает весь пак.
+
+| Существо | Модель (ключ ассета) | Файл |
 |---|---|---|
-| wizard | `Mage.glb` | 1 |
-| gold/green/red dragon | `Dragon.gltf` | 1.15 / 1.05 / 1.1 |
-| pixie, giant_bat, pegasus, gryphon, harpy | `Pigeon.gltf` | 0.55 … 1.25 |
-| dwarf, vampire | `Wizard.gltf` (Quaternius) | 0.8 / 1 |
-| goblin, zombie | `Orc.gltf` | 0.78 / 0.9 |
-| troll, gorilla | `Yeti.gltf` | 1 / 0.85 |
-| giant | `BlueDemon.gltf` | 1 |
-| demon | `DemonBig.gltf` | 1 |
-| centaur, unicorn, elephant | `Dino.gltf` | 0.85 … 1.1 |
-| lion | `Cat.gltf` | 1.15 |
-| bear | `Dog.gltf` | 1.25 |
-| crocodile | `Fish.gltf` | 1.2 |
-| ghost | `Ghost.gltf` | 1 |
-| spectre | `GhostSkull.gltf` | 1 |
-| giant_spider | `creatures/spider.glb` (клипы `idle-loop`, `walk-loop`, `attack`) | 1 |
+| wizard | `mage` | `kaykit/Mage.glb` |
+| gold_dragon | `yellow_dragon` | `pack/yellow_dragon.gltf` |
+| green_dragon | `dragon` | `q/Dragon.gltf` |
+| red_dragon | `dragon_evolved` | `pack/dragon_evolved.gltf` |
+| pixie | `armabee` | `pack/armabee.gltf` |
+| dwarf | `barbarian_adv` | `campaign/adventurers/Barbarian.glb` |
+| goblin | `tribal` | `pack/tribal.gltf` |
+| troll | `green_demon` | `pack/green_demon.gltf` |
+| giant | `cyclops` | `pack/cyclops.gltf` |
+| centaur | `horse` | `pack/horse.gltf` |
+| unicorn | `horse_white` | `pack/horse_white.gltf` |
+| pegasus | `pegasus_alpak` | `pack/pegasus_alpak.gltf` |
+| gryphon | `gryphon_alpak` | `pack/gryphon_alpak.gltf` |
+| elephant | `bull` | `pack/bull.gltf` |
+| gorilla | `yeti` | `q/Yeti.gltf` |
+| lion | `cat` | `q/Cat.gltf` |
+| bear | `panda` | `pack/panda.gltf` |
+| crocodile | `raptor` | `pack/raptor.glb` |
+| giant_bat | `bat` | `pack/bat.gltf` |
+| harpy | `tribal_fly` | `pack/tribal_fly.gltf` |
+| zombie | `skeleton_minion` | `campaign/skeletons/Skeleton_Minion.glb` |
+| ghost | `ghost` | `q/Ghost.gltf` |
+| vampire | `wizard_figure` | `q/Wizard.gltf` |
+| spectre | `ghost_skull` | `q/GhostSkull.gltf` |
+| demon | `demon` | `q/DemonBig.gltf` |
+| giant_spider | `spider` | `creatures/spider.glb` |
 
-### Существа сюжетной кампании (models/campaign)
+### Существа сюжетной кампании (models/campaign и models/pack)
 
-| Существо (`defId`) | Модель | Примечание |
+| Существо (`defId`) | Модель (ключ ассета) | Файл / примечание |
 |---|---|---|
-| wolf | `campaign/creatures/Wolf.glb` | Quaternius Ultimate Animated Animal Pack, клипы `AnimalArmature|…` |
-| orc, orc_chief, goblin_shaman | `q/Orc.gltf` | рескин существующей модели (масштаб 0.8–1.12) |
-| skeleton | `campaign/skeletons/Skeleton_Warrior.glb` | KayKit Skeletons, 95 клипов |
-| skeleton_mage | `campaign/skeletons/Skeleton_Mage.glb` | KayKit Skeletons |
-| wraith | `q/Ghost.gltf` | рескин |
-| knight, king_laran | `campaign/adventurers/Knight.glb` | KayKit Adventurers |
-| dark_knight, construct | `campaign/creatures/KnightCharacter.glb` | Quaternius Animated Knight Pack |
-| mercenary, monk, civilian | `campaign/adventurers/Barbarian.glb` | KayKit Adventurers |
-| cultist, chaos_priest, spy | `campaign/adventurers/Rogue_Hooded.glb` | KayKit Adventurers |
-| astrologer | `q/Wizard.gltf` | рескин |
-| elemental | `q/BlueDemon.gltf` | рескин |
-| golem | `q/Yeti.gltf` | рескин |
-| ancient_worm | `campaign/creatures/Snake_angry.glb` | Quaternius Easy Enemy Pack, масштаб 1.6 |
-| avatar | `q/DemonBig.gltf` | рескин |
+| wolf | `wolf_campaign` | `campaign/creatures/Wolf.glb` |
+| orc | `orc` | `q/Orc.gltf` |
+| orc_chief | `orc_skull` | `pack/orc_skull.gltf` |
+| goblin_shaman | `cactoro` | `pack/cactoro.gltf` |
+| skeleton | `skeleton_warrior` | `campaign/skeletons/Skeleton_Warrior.glb` |
+| skeleton_mage | `skeleton_mage` | `campaign/skeletons/Skeleton_Mage.glb` |
+| wraith | `ghost_cute` | `pack/ghost_cute.gltf` |
+| knight | `knight_adv` | `campaign/adventurers/Knight.glb` |
+| dark_knight | `knight_single` | `campaign/creatures/KnightCharacter.glb` |
+| mercenary | `rpg_warrior` | `pack/rpg_warrior.gltf` |
+| cultist | `rogue_hooded` | `campaign/adventurers/Rogue_Hooded.glb` |
+| chaos_priest | `rpg_cleric` | `pack/rpg_cleric.gltf` |
+| monk | `rpg_monk` | `pack/rpg_monk.gltf` |
+| spy | `rpg_rogue` | `pack/rpg_rogue.gltf` |
+| astrologer | `rpg_wizard` | `pack/rpg_wizard.gltf` |
+| elemental | `blue_demon` | `q/BlueDemon.gltf` |
+| golem | `alien_tall` | `pack/alien_tall.gltf` |
+| construct | `goleling` | `pack/goleling.gltf` |
+| ancient_worm | `snake_campaign` | `campaign/creatures/Snake_angry.glb` (масштаб 1.6) |
+| avatar | `demon_cute` | `pack/demon_cute.gltf` |
+| king_laran | `king_static` | `campaign/creatures/King.glb` (статичная) |
+| civilian | `civilian_f` | `pack/civilian_f.glb` |
 
-Запасные модели: `Skeleton_Rogue.glb`, `Skeleton_Minion.glb`, `King.glb` (статичная, без
-анимаций) лежат в `public/models/campaign/` и зарегистрированы в `MODEL_ASSETS`
-(`skeleton_rogue`, `skeleton_minion`, `king_static`), но пока не привязаны к `defId`.
+Клипы новых семейств:
+
+- Quaternius Big (Orc_Skull, Tribal, Cactoro): `Idle`, `Walk`, `Run`, `Punch`,
+  `HitReact`, `Death` — как у наземных `q/*.gltf`;
+- Quaternius Flying (Dragon_Evolved, Armabee, Alpaking, Tribal_Fly, Goleling):
+  `Flying_Idle`, `Fast_Flying`, `Headbutt`, `HitReact`, `Death`;
+- Quaternius Cute Monsters (Cyclops, GreenDemon, Panda, Demon_Cute, Ghost_Cute,
+  Alien_Tall): `Idle`, `Walk`, `Bite_Front`, `HitRecieve`, `Death`;
+- Cute Monsters летающие (Bat, YellowDragon): `Flying` (idle/walk), `Bite_Front`,
+  `HitRecieve`, `Death`;
+- Ultimate Animated Animals (Horse, Horse_White, Bull): `Idle`, `Walk`,
+  `Attack_Headbutt`, `Idle_HitReact1`, `Death`;
+- Ultimate Dinosaurs (Velociraptor): `Armature|Velociraptor_Idle`, `..._Walk`,
+  `..._Attack`, `..._Death`;
+- RPG Characters: `Idle`, `Walk`, `RecieveHit`, `Death` + атака
+  `Sword_Attack` (Warrior), `Staff_Attack` (Cleric, Wizard), `Dagger_Attack`
+  (Rogue), `Attack` (Monk);
+- Animated Women (civilian): `Female_Idle`, `Female_Walk`, `Female_Punch`,
+  `Female_Death`.
+
+`Skeleton_Minion.glb` используется для зомби, статичный `King.glb` — для
+короля Ларана. `Skeleton_Rogue.glb` (`skeleton_rogue`) и часть старых моделей
+`q/*` (`dino`, `pigeon`, `dog`, `fish`) остаются в `MODEL_ASSETS` как запасные и
+больше не дублируются между существами.
 
 Предметы-фрагменты (Quaternius Ultimate RPG Pack): `book` → `items/Book1_Closed.glb`,
 `scroll` → `items/Scroll.glb`, `crown` → `items/Crown.glb`, `crystal` → `items/Crystal1.glb`;
@@ -94,7 +140,8 @@
 Модель нормализуется при загрузке: масштаб подбирается под целевую высоту
 (`height` в `MODEL_ASSETS`), ноги ставятся на y = 0, центр по XZ — в 0.
 Если ассет не загрузился или для существа нет записи в `UNIT_MODELS`,
-рендерер автоматически рисует 2D-спрайт.
+рендерер автоматически рисует 2D-спрайт; ленивые модели подгружаются при первом
+появлении существа и рендерер сам заменяет спрайт на модель.
 
 ## Модели предметов
 

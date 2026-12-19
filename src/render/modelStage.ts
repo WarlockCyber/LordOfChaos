@@ -47,8 +47,11 @@ interface StageEntry {
   object: THREE.Object3D;
   mixer: THREE.AnimationMixer | null;
   materials: THREE.MeshStandardMaterial[];
+  /** Original material colours (glTF baseColorFactor etc.) before tinting. */
+  baseColors: THREE.Color[];
   sprite: THREE.Sprite | null;
   spriteMaterial: THREE.SpriteMaterial | null;
+  spriteBaseColor: number;
   baseY: number;
   phase: number;
   turntable: boolean;
@@ -232,6 +235,7 @@ export class ModelStage {
       mesh.receiveShadow = false;
       mesh.frustumCulled = false;
     });
+    const baseColors = materials.map((mat) => mat.color.clone());
     clone.position.set(0, 0, 0);
     clone.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(clone);
@@ -243,7 +247,10 @@ export class ModelStage {
     this.unitsRoot.add(root);
 
     const tint = spec.tint ?? 0xffffff;
-    for (const mat of materials) mat.color.setHex(tint);
+    if (tint !== 0xffffff) {
+      const mult = new THREE.Color(tint);
+      materials.forEach((mat, i) => mat.color.copy(baseColors[i]).multiply(mult));
+    }
 
     const shadowFoot = Math.max(0.3, Math.max(size.x, size.z) * 1.08);
     this.addShadow(root.position.x, root.position.z, shadowFoot);
@@ -268,8 +275,10 @@ export class ModelStage {
       object: root,
       mixer,
       materials,
+      baseColors,
       sprite: null,
       spriteMaterial: null,
+      spriteBaseColor: tint,
       baseY: 0,
       phase: index * 1.3,
       turntable,
@@ -311,8 +320,10 @@ export class ModelStage {
       object: root,
       mixer: null,
       materials: [],
+      baseColors: [],
       sprite,
       spriteMaterial: material,
+      spriteBaseColor: tint,
       baseY: 0.78,
       phase: index * 1.4,
       turntable: false,
@@ -418,7 +429,10 @@ export class ModelStage {
     const entry = this.entries[index];
     if (!entry || entry.tint === color) return;
     entry.tint = color;
-    for (const mat of entry.materials) mat.color.setHex(color);
+    // Multiply the original material colour so the model keeps its texture/base
+    // colours and only shifts hue (0xffffff restores the original look).
+    const mult = new THREE.Color(color);
+    entry.materials.forEach((mat, i) => mat.color.copy(entry.baseColors[i]).multiply(mult));
     entry.spriteMaterial?.color.setHex(color);
   }
 

@@ -1000,6 +1000,8 @@ export class ThreeRenderer implements GameView {
     if (!this.scene || !this.whiteTexture) return null;
     const unitModel = UNIT_MODELS[u.kind === 'wizard' ? 'wizard' : u.defId];
     const asset = unitModel ? modelLibrary.get(unitModel.asset) : null;
+    // Lazy assets are requested on first need; onChange() re-renders and upgrades the view.
+    if (unitModel && asset === undefined) void modelLibrary.load(unitModel.asset);
     const useModel = !!unitModel && !!asset;
 
     const root = new THREE.Group();
@@ -1739,7 +1741,9 @@ export class ThreeRenderer implements GameView {
       if (view) {
         // Upgrade/downgrade between sprite and model once assets arrive.
         const unitModel = UNIT_MODELS[u.kind === 'wizard' ? 'wizard' : u.defId];
-        const modelReady = !!unitModel && !!modelLibrary.get(unitModel.asset);
+        const modelAsset = unitModel ? modelLibrary.get(unitModel.asset) : null;
+        if (unitModel && modelAsset === undefined) void modelLibrary.load(unitModel.asset);
+        const modelReady = !!unitModel && !!modelAsset;
         const wantKind = modelReady ? 'model' : 'sprite';
         if (view.key !== desiredKey || view.kind !== wantKind) {
           this.disposeView(view);

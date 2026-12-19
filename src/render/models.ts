@@ -27,6 +27,8 @@ export interface ModelAssetDef {
   /** Extra yaw rotation (radians) if the model's forward axis is not +Z. */
   yaw?: number;
   clips: ClipMap;
+  /** Loaded on demand (preview or first appearance) instead of in loadAll(). */
+  lazy?: boolean;
 }
 
 export interface ModelAsset {
@@ -57,6 +59,83 @@ const QUATERNIUS_SMALL_CLIPS: ClipMap = {
   attack: 'Bite_Front',
   hit: 'HitRecieve',
   death: 'Death',
+};
+
+/** Quaternius Cute Monsters flyers (Bat, YellowDragon): the only loop is 'Flying'. */
+const CUTE_FLY_CLIPS: ClipMap = {
+  idle: 'Flying',
+  walk: 'Flying',
+  attack: 'Bite_Front',
+  hit: 'HitRecieve',
+  death: 'Death',
+};
+
+/** Quaternius Ultimate Animated Animals (horse, bull, etc.). */
+const ANIMAL_CLIPS: ClipMap = {
+  idle: 'Idle',
+  walk: 'Walk',
+  attack: 'Attack_Headbutt',
+  hit: 'Idle_HitReact1',
+  death: 'Death',
+};
+
+/** Quaternius Ultimate Dinosaurs (Velociraptor). */
+const RAPTOR_CLIPS: ClipMap = {
+  idle: 'Armature|Velociraptor_Idle',
+  walk: 'Armature|Velociraptor_Walk',
+  attack: 'Armature|Velociraptor_Attack',
+  death: 'Armature|Velociraptor_Death',
+};
+
+/** Quaternius RPG Characters (Warrior, Cleric, Wizard, Rogue, Monk). */
+const RPG_WARRIOR_CLIPS: ClipMap = {
+  idle: 'Idle',
+  walk: 'Walk',
+  attack: 'Sword_Attack',
+  hit: 'RecieveHit',
+  death: 'Death',
+};
+
+const RPG_CLERIC_CLIPS: ClipMap = {
+  idle: 'Idle',
+  walk: 'Walk',
+  attack: 'Staff_Attack',
+  hit: 'RecieveHit',
+  death: 'Death',
+  cast: 'Spell1',
+};
+
+const RPG_WIZARD_CLIPS: ClipMap = {
+  idle: 'Idle',
+  walk: 'Walk',
+  attack: 'Staff_Attack',
+  hit: 'RecieveHit',
+  death: 'Death',
+  cast: 'Spell1',
+};
+
+const RPG_ROGUE_CLIPS: ClipMap = {
+  idle: 'Idle',
+  walk: 'Walk',
+  attack: 'Dagger_Attack',
+  hit: 'RecieveHit',
+  death: 'Death',
+};
+
+const RPG_MONK_CLIPS: ClipMap = {
+  idle: 'Idle',
+  walk: 'Walk',
+  attack: 'Attack',
+  hit: 'RecieveHit',
+  death: 'Death',
+};
+
+/** Quaternius animated women (civilian): every clip carries the 'Female_' prefix. */
+const CIVILIAN_CLIPS: ClipMap = {
+  idle: 'Female_Idle',
+  walk: 'Female_Walk',
+  attack: 'Female_Punch',
+  death: 'Female_Death',
 };
 
 /** KayKit Character packs (Adventurers, Skeletons): shared clip names. */
@@ -175,6 +254,34 @@ export const MODEL_ASSETS: Record<string, ModelAssetDef> = {
   dragon: { file: 'models/q/Dragon.gltf', height: 1.35, clips: FLY_CLIPS },
   ghost: { file: 'models/q/Ghost.gltf', height: 1.15, clips: FLY_CLIPS },
   ghost_skull: { file: 'models/q/GhostSkull.gltf', height: 1.15, clips: FLY_CLIPS },
+  // --- Unique creature models (Quaternius CC0 packs, lazy-loaded on demand) ---
+  dragon_evolved: { file: 'models/pack/dragon_evolved.gltf', height: 1.45, clips: FLY_CLIPS, lazy: true },
+  yellow_dragon: { file: 'models/pack/yellow_dragon.gltf', height: 1.15, clips: CUTE_FLY_CLIPS, lazy: true },
+  armabee: { file: 'models/pack/armabee.gltf', height: 0.7, clips: FLY_CLIPS, lazy: true },
+  pegasus_alpak: { file: 'models/pack/pegasus_alpak.gltf', height: 1.0, clips: FLY_CLIPS, lazy: true },
+  gryphon_alpak: { file: 'models/pack/gryphon_alpak.gltf', height: 1.1, clips: FLY_CLIPS, lazy: true },
+  tribal_fly: { file: 'models/pack/tribal_fly.gltf', height: 1.1, clips: FLY_CLIPS, lazy: true },
+  goleling: { file: 'models/pack/goleling.gltf', height: 1.0, clips: FLY_CLIPS, lazy: true },
+  orc_skull: { file: 'models/pack/orc_skull.gltf', height: 1.15, clips: GROUND_CLIPS, lazy: true },
+  tribal: { file: 'models/pack/tribal.gltf', height: 1.0, clips: GROUND_CLIPS, lazy: true },
+  cactoro: { file: 'models/pack/cactoro.gltf', height: 1.05, clips: GROUND_CLIPS, lazy: true },
+  alien_tall: { file: 'models/pack/alien_tall.gltf', height: 1.3, clips: QUATERNIUS_SMALL_CLIPS, lazy: true },
+  cyclops: { file: 'models/pack/cyclops.gltf', height: 1.3, clips: QUATERNIUS_SMALL_CLIPS, lazy: true },
+  green_demon: { file: 'models/pack/green_demon.gltf', height: 1.2, clips: QUATERNIUS_SMALL_CLIPS, lazy: true },
+  panda: { file: 'models/pack/panda.gltf', height: 1.1, clips: QUATERNIUS_SMALL_CLIPS, lazy: true },
+  demon_cute: { file: 'models/pack/demon_cute.gltf', height: 1.1, clips: QUATERNIUS_SMALL_CLIPS, lazy: true },
+  ghost_cute: { file: 'models/pack/ghost_cute.gltf', height: 1.05, clips: QUATERNIUS_SMALL_CLIPS, lazy: true },
+  bat: { file: 'models/pack/bat.gltf', height: 0.85, clips: CUTE_FLY_CLIPS, lazy: true },
+  horse: { file: 'models/pack/horse.gltf', height: 1.4, clips: ANIMAL_CLIPS, lazy: true },
+  horse_white: { file: 'models/pack/horse_white.gltf', height: 1.4, clips: ANIMAL_CLIPS, lazy: true },
+  bull: { file: 'models/pack/bull.gltf', height: 1.2, clips: ANIMAL_CLIPS, lazy: true },
+  raptor: { file: 'models/pack/raptor.glb', height: 1.0, clips: RAPTOR_CLIPS, lazy: true },
+  rpg_warrior: { file: 'models/pack/rpg_warrior.gltf', height: 1.55, clips: RPG_WARRIOR_CLIPS, lazy: true },
+  rpg_cleric: { file: 'models/pack/rpg_cleric.gltf', height: 1.55, clips: RPG_CLERIC_CLIPS, lazy: true },
+  rpg_wizard: { file: 'models/pack/rpg_wizard.gltf', height: 1.55, clips: RPG_WIZARD_CLIPS, lazy: true },
+  rpg_rogue: { file: 'models/pack/rpg_rogue.gltf', height: 1.5, clips: RPG_ROGUE_CLIPS, lazy: true },
+  rpg_monk: { file: 'models/pack/rpg_monk.gltf', height: 1.5, clips: RPG_MONK_CLIPS, lazy: true },
+  civilian_f: { file: 'models/pack/civilian_f.glb', height: 1.5, clips: CIVILIAN_CLIPS, lazy: true },
 };
 
 Object.assign(MODEL_ASSETS, ITEM_MODEL_DEFS, SCENERY_MODEL_DEFS);
@@ -210,57 +317,57 @@ export function itemModelFor(defId: string, potion = false): { asset: string; sc
   return ITEM_MODELS[defId] ?? null;
 }
 
-/** defId -> model asset + size multiplier relative to the asset height. */
+/** defId -> model asset + size multiplier relative to the asset height. Each creature has its own model. */
 export const UNIT_MODELS: Record<string, { asset: string; scale?: number }> = {
   wizard: { asset: 'mage' },
-  gold_dragon: { asset: 'dragon', scale: 1.15 },
+  gold_dragon: { asset: 'yellow_dragon', scale: 1.05 },
   green_dragon: { asset: 'dragon', scale: 1.05 },
-  red_dragon: { asset: 'dragon', scale: 1.1 },
-  pixie: { asset: 'pigeon', scale: 0.55 },
-  dwarf: { asset: 'wizard_figure', scale: 0.8 },
-  goblin: { asset: 'orc', scale: 0.78 },
-  troll: { asset: 'yeti' },
-  giant: { asset: 'blue_demon' },
-  centaur: { asset: 'dino', scale: 0.95 },
-  unicorn: { asset: 'dino', scale: 0.85 },
-  pegasus: { asset: 'pigeon', scale: 1.15 },
-  gryphon: { asset: 'pigeon', scale: 1.25 },
-  elephant: { asset: 'dino', scale: 1.1 },
-  gorilla: { asset: 'yeti', scale: 0.85 },
-  lion: { asset: 'cat', scale: 1.15 },
-  bear: { asset: 'dog', scale: 1.25 },
-  crocodile: { asset: 'fish', scale: 1.2 },
-  giant_bat: { asset: 'pigeon', scale: 6 / 11 },
-  harpy: { asset: 'pigeon', scale: 0.95 },
-  zombie: { asset: 'orc', scale: 0.9 },
+  red_dragon: { asset: 'dragon_evolved', scale: 1.1 },
+  pixie: { asset: 'armabee', scale: 0.7 },
+  dwarf: { asset: 'barbarian_adv', scale: 0.88 },
+  goblin: { asset: 'tribal', scale: 0.78 },
+  troll: { asset: 'green_demon', scale: 1.1 },
+  giant: { asset: 'cyclops', scale: 1.25 },
+  centaur: { asset: 'horse', scale: 1.0 },
+  unicorn: { asset: 'horse_white', scale: 1.0 },
+  pegasus: { asset: 'pegasus_alpak', scale: 1.15 },
+  gryphon: { asset: 'gryphon_alpak', scale: 1.2 },
+  elephant: { asset: 'bull', scale: 1.35 },
+  gorilla: { asset: 'yeti', scale: 0.9 },
+  lion: { asset: 'cat', scale: 1.25 },
+  bear: { asset: 'panda', scale: 1.2 },
+  crocodile: { asset: 'raptor', scale: 1.0 },
+  giant_bat: { asset: 'bat', scale: 0.8 },
+  harpy: { asset: 'tribal_fly', scale: 1.05 },
+  zombie: { asset: 'skeleton_minion', scale: 1.0 },
   ghost: { asset: 'ghost' },
   vampire: { asset: 'wizard_figure' },
   spectre: { asset: 'ghost_skull' },
   demon: { asset: 'demon' },
   giant_spider: { asset: 'spider' },
-  // Story campaign creatures (reskins of CC0 campaign models).
+  // Story campaign creatures.
   wolf: { asset: 'wolf_campaign' },
   orc: { asset: 'orc', scale: 0.95 },
-  orc_chief: { asset: 'orc', scale: 1.12 },
-  goblin_shaman: { asset: 'orc', scale: 0.8 },
+  orc_chief: { asset: 'orc_skull', scale: 1.15 },
+  goblin_shaman: { asset: 'cactoro', scale: 0.85 },
   skeleton: { asset: 'skeleton_warrior' },
   skeleton_mage: { asset: 'skeleton_mage' },
-  wraith: { asset: 'ghost' },
+  wraith: { asset: 'ghost_cute', scale: 1.1 },
   knight: { asset: 'knight_adv' },
   dark_knight: { asset: 'knight_single', scale: 1.05 },
-  mercenary: { asset: 'barbarian_adv', scale: 0.97 },
+  mercenary: { asset: 'rpg_warrior', scale: 1.0 },
   cultist: { asset: 'rogue_hooded' },
-  chaos_priest: { asset: 'rogue_hooded', scale: 1.05 },
-  monk: { asset: 'barbarian_adv', scale: 0.92 },
-  spy: { asset: 'rogue_hooded', scale: 0.95 },
-  astrologer: { asset: 'wizard_figure' },
+  chaos_priest: { asset: 'rpg_cleric', scale: 1.0 },
+  monk: { asset: 'rpg_monk', scale: 0.98 },
+  spy: { asset: 'rpg_rogue', scale: 1.0 },
+  astrologer: { asset: 'rpg_wizard', scale: 1.0 },
   elemental: { asset: 'blue_demon', scale: 0.95 },
-  golem: { asset: 'yeti', scale: 1.1 },
-  construct: { asset: 'knight_single', scale: 0.95 },
+  golem: { asset: 'alien_tall', scale: 1.3 },
+  construct: { asset: 'goleling', scale: 1.05 },
   ancient_worm: { asset: 'snake_campaign', scale: 1.6 },
-  avatar: { asset: 'demon', scale: 1.15 },
-  king_laran: { asset: 'knight_adv', scale: 1.1 },
-  civilian: { asset: 'barbarian_adv', scale: 0.85 },
+  avatar: { asset: 'demon_cute', scale: 1.35 },
+  king_laran: { asset: 'king_static', scale: 1.08 },
+  civilian: { asset: 'civilian_f', scale: 0.92 },
 };
 
 function resolveUrl(file: string): string {
@@ -339,9 +446,13 @@ export class ModelLibrary {
     return promise;
   }
 
-  /** Start loading every registered asset; resolves when all settle. */
+  /** Start loading every eager registered asset; lazy ones load on demand. */
   async loadAll(): Promise<void> {
-    await Promise.all(Object.keys(MODEL_ASSETS).map((key) => this.load(key)));
+    await Promise.all(
+      Object.entries(MODEL_ASSETS)
+        .filter(([, def]) => !def.lazy)
+        .map(([key]) => this.load(key)),
+    );
   }
 
   private notify(): void {
