@@ -15,7 +15,8 @@
     "e2e": "node scripts/smoke.mjs",
     "assets:landing": "node scripts/export-landing-assets.mjs",
     "assets:hero": "node scripts/capture-landing-hero.mjs",
-    "assets:landing:hd": "python3 scripts/export-hd-landing-assets.py"
+    "assets:landing:hd": "python3 scripts/export-hd-landing-assets.py",
+    "assets:snaps": "node scripts/render-unit-snapshots.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",

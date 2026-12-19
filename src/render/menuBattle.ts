@@ -32,7 +32,9 @@ export class MenuBattle {
   ) {}
 
   async start(): Promise<void> {
-    const renderer = new ThreeRenderer();
+    // The menu skirmish only needs the models currently on its map, so load
+    // them on demand instead of pulling the whole model library up front.
+    const renderer = new ThreeRenderer({ preloadModels: false });
     this.renderer = renderer;
     try {
       await renderer.init(this.host);

@@ -23,6 +23,7 @@ npm run e2e        # smoke-тест в Chromium (нужен /usr/bin/chromium)
 npm run assets:landing   # пересобрать пиксель-пак лэндинга и каталог
 npm run assets:landing:hd  # пересобрать HD-пак (CC0-тайлы) в public/landing/hd/
 npm run assets:hero      # переснять hero-кадры (нужен dist/: сначала npm run build)
+npm run assets:snaps     # переснять снимки 3D-моделей для fallback-спрайтов (public/models/snaps/)
 ```
 
 ## Как играть
@@ -136,7 +137,8 @@ npm run assets:hero      # переснять hero-кадры (нужен dist/:
   процедурная модель (`src/render/portal.ts`: рунный круг на полу, каменная
   арка с двумя вращающимися вихревыми дисками, сходящиеся искры, луч и
   пульсирующий свет вместо куба-тайла), юниты — анимированные glTF-модели (KayKit /
-  Quaternius, CC0; см. `docs/models.md`) с 2D-спрайтом как fallback,
+  Quaternius, CC0; см. `docs/models.md`) со снимком 3D-модели
+  (`public/models/snaps/*.webp`) как fallback, пока модель грузится,
   предметы — 3D-модели KayKit Dungeon (сундук, монеты, меч со щитом,
   зелья, еда) с медленным вращением и покачиванием, выбор клетки —
   `Raycaster` по инстансам; подсветка
@@ -290,7 +292,7 @@ src/core/        правила без DOM: типы, карта, террейн
                  предметы, бой, видимость, состояние/действия, ИИ, сценарии,
                  сохранение/загрузка (save.ts), кампания (campaign.ts),
                  редактор карт (mapEditor.ts), реплеи (replay.ts)
-src/render/      рендер: three.js (изометрия и вид сверху), пиксель-арт, модели/анимации, GameView
+src/render/      рендер: three.js (изометрия и вид сверху), снимки моделей, пиксель-арт, модели/анимации, GameView
 src/audio/       синтезированные звуковые эффекты и тема меню (Web Audio)
 public/models/   CC0 3D-модели (KayKit Adventurers/Skeletons, Quaternius Ultimate Monsters и модели кампании)
 docs/models.md   источники моделей, лицензии, соответствие существ, слоты анимаций
@@ -299,6 +301,7 @@ docs/landing-assets.md  состав пака лэндинга и как его 
 scripts/export-landing-assets.mjs   генератор пиксель-пака (PNG-энкодер встроен) + каталог public/landing/index.html
 scripts/export-hd-landing-assets.py генератор HD-пака из CC0-тайлов Crawl (Pillow)
 scripts/capture-landing-hero.mjs    снимки hero-кадров 3D-вида из собранного приложения
+scripts/render-unit-snapshots.mjs   снимки 3D-моделей юнитов (public/models/snaps/*.webp)
 src/App.svelte   интерфейс на Svelte 5
 tests/           vitest-тесты ядра
 scripts/smoke.mjs e2e-проверка

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { unitCanvas } from './art';
 import { modelLibrary, UNIT_MODELS } from './models';
+import { preloadUnitSnapshots, unitSnapshotImage } from './unitSnapshots';
 
 export type ModelSlot = 'idle' | 'walk' | 'attack' | 'hit' | 'death' | 'cast';
 export type StageState = 'loading' | 'ready' | 'fallback';
@@ -101,7 +102,7 @@ export class ModelStage {
   private visible = true;
   // 2D fallback when WebGL is not available at all.
   private ctx2d: CanvasRenderingContext2D | null = null;
-  private fallback: { sprite: HTMLCanvasElement; x: number; phase: number }[] = [];
+  private fallback: { sprite: HTMLCanvasElement; x: number; phase: number; smooth: boolean }[] = [];
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -178,11 +179,15 @@ export class ModelStage {
       return;
     }
     if (!this.renderer || !this.scene || !this.camera || !this.unitsRoot) {
-      this.build2dFallback(specs);
+      await this.build2dFallback(specs);
       return;
     }
     this.setState('loading');
 
+    const snapAssets = specs
+      .map((spec) => UNIT_MODELS[spec.kind === 'wizard' ? 'wizard' : spec.defId]?.asset)
+      .filter((key): key is string => !!key);
+    const snapReady = preloadUnitSnapshots(snapAssets);
     const loaded = await Promise.all(
       specs.map(async (spec) => {
         const unitModel = UNIT_MODELS[spec.kind === 'wizard' ? 'wizard' : spec.defId];
@@ -190,6 +195,7 @@ export class ModelStage {
         return { spec, unitModel, asset };
       }),
     );
+    await snapReady;
     if (token !== this.token || this.disposed) return;
     if (!this.scene || !this.camera || !this.unitsRoot) return;
 
@@ -293,12 +299,23 @@ export class ModelStage {
 
   private addSpriteEntry(spec: StageUnitSpec, index: number): void {
     if (!this.unitsRoot) return;
-    const src = unitCanvas(spec.kind, spec.defId);
-    const tex = new THREE.CanvasTexture(src);
-    tex.magFilter = THREE.NearestFilter;
-    tex.minFilter = THREE.NearestFilter;
+    const unitModel = UNIT_MODELS[spec.kind === 'wizard' ? 'wizard' : spec.defId];
+    const snap = unitModel ? unitSnapshotImage(unitModel.asset) : null;
+    let tex: THREE.Texture;
+    if (snap) {
+      tex = new THREE.Texture(snap);
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+    } else {
+      tex = new THREE.CanvasTexture(unitCanvas(spec.kind, spec.defId));
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+    }
     tex.colorSpace = THREE.SRGBColorSpace;
-    const tint = spec.tint ?? 0xffe2a0;
+    tex.needsUpdate = true;
+    // Snapshots are full-colour renders: keep original colours unless a tint is requested.
+    const tint = spec.tint ?? (snap ? 0xffffff : 0xffe2a0);
     const material = new THREE.SpriteMaterial({
       map: tex,
       transparent: true,
@@ -392,30 +409,45 @@ export class ModelStage {
     this.setState(state);
   }
 
-  private build2dFallback(specs: StageUnitSpec[]): void {
+  private async build2dFallback(specs: StageUnitSpec[]): Promise<void> {
     this.fallback = [];
     if (!this.ctx2d) {
       this.setState('fallback');
       return;
     }
+    const snapAssets = specs
+      .map((spec) => UNIT_MODELS[spec.kind === 'wizard' ? 'wizard' : spec.defId]?.asset)
+      .filter((key): key is string => !!key);
+    await preloadUnitSnapshots(snapAssets);
+    if (this.disposed) return;
     this.fallback = specs.map((spec, index) => {
-      const src = unitCanvas(spec.kind, spec.defId);
+      const unitModel = UNIT_MODELS[spec.kind === 'wizard' ? 'wizard' : spec.defId];
+      const snap = unitModel ? unitSnapshotImage(unitModel.asset) : null;
+      const src = snap ?? unitCanvas(spec.kind, spec.defId);
       const tinted = document.createElement('canvas');
       tinted.width = src.width;
       tinted.height = src.height;
       const c = tinted.getContext('2d');
       if (c) {
-        c.imageSmoothingEnabled = false;
+        c.imageSmoothingEnabled = !!snap;
         c.drawImage(src, 0, 0);
-        c.globalCompositeOperation = 'source-in';
-        c.fillStyle = '#ffe2a0';
-        c.fillRect(0, 0, tinted.width, tinted.height);
+        if (snap) {
+          // Soft owner tint over the snapshot without flattening it to a silhouette.
+          c.globalCompositeOperation = 'source-atop';
+          c.fillStyle = 'rgba(255, 226, 160, 0.16)';
+          c.fillRect(0, 0, tinted.width, tinted.height);
+        } else {
+          c.globalCompositeOperation = 'source-in';
+          c.fillStyle = '#ffe2a0';
+          c.fillRect(0, 0, tinted.width, tinted.height);
+        }
       }
       const spread = Math.min(this.width, this.height) * 0.3;
       return {
         sprite: tinted,
         x: this.width / 2 + (spec.x ?? 0) * spread * (1 + index * 0.001),
         phase: index * 1.3,
+        smooth: !!snap,
       };
     });
     this.setState('fallback');
@@ -477,9 +509,9 @@ export class ModelStage {
     if (this.ctx2d && this.fallback.length > 0 && this.visible) {
       const ctx = this.ctx2d;
       ctx.clearRect(0, 0, this.width, this.height);
-      ctx.imageSmoothingEnabled = false;
       const base = Math.min(this.width, this.height) * 0.72;
       for (const item of this.fallback) {
+        ctx.imageSmoothingEnabled = item.smooth;
         const bob = Math.sin(this.time * 6 + item.phase) * 4;
         const sway = Math.sin(this.time * 3 + item.phase) * 6;
         const scale = this.width > this.height ? 0.8 : 1;

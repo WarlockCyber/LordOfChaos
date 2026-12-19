@@ -1,6 +1,7 @@
 // True 3D isometric view on three.js: an orthographic camera at ~35° gives the
 // classic isometric look, tiles are boxes with the generated pixel-art textures
-// on top, units are animated glTF models (with the 2D sprite as a fallback),
+// on top, units are animated glTF models (with a snapshot of the 3D model as
+// the fallback while the model loads, and pixel art only as a last resort),
 // picking goes through the three.js raycaster. The rules layer (src/core) is
 // untouched: gameplay events from GameState.events drive the animations.
 import * as THREE from 'three';
@@ -15,6 +16,7 @@ import type { GameEvent, GameState, TerrainId } from '../core/types';
 import { itemArtKey, itemCanvas, tileCanvasWithBase, unitCanvas, type ItemArtKey } from './art';
 import { hdItemIcon, hdItemImage, hdTileImage, hdTilesLoaded, loadHdAssets, onHdTilesLoaded } from './hd';
 import { itemModelFor, modelLibrary, UNIT_MODELS } from './models';
+import { preloadUnitSnapshots, unitSnapshotTexture } from './unitSnapshots';
 import { Effects3D, makeGlowTexture } from './fx3d';
 import { createMagicalCauldron, type CauldronView } from './cauldron';
 import { createFire, type FireView } from './fire';
@@ -41,6 +43,12 @@ const TOP_DOWN_HEIGHT = 60;
 export interface ThreeRendererOptions {
   /** Top-down orthographic camera instead of the isometric one (3D view from above). */
   topDown?: boolean;
+  /**
+   * Eagerly load every non-lazy model on init (default true). Set to false
+   * for the menu backdrop: models then load on demand for the units, items
+   * and scenery actually on screen.
+   */
+  preloadModels?: boolean;
 }
 /** Top of the water surface plate (same height the old water box had). */
 const WATER_SURFACE_Y = 0.06;
@@ -124,6 +132,8 @@ interface UnitView {
   assetKey: string | null;
   root: THREE.Group;
   sprite: THREE.Sprite | null;
+  /** Fallback sprite is a pre-rendered snapshot of the 3D model (not pixel art). */
+  snapshot: boolean;
   model: THREE.Object3D | null;
   mixer: THREE.AnimationMixer | null;
   actions: Map<string, THREE.AnimationAction>;
@@ -169,6 +179,7 @@ interface UnitView {
 
 export class ThreeRenderer implements GameView {
   private readonly topDown: boolean;
+  private readonly preloadModels: boolean;
   private host: HTMLElement | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
@@ -225,6 +236,7 @@ export class ThreeRenderer implements GameView {
 
   constructor(options: ThreeRendererOptions = {}) {
     this.topDown = !!options.topDown;
+    this.preloadModels = options.preloadModels !== false;
   }
 
   async init(host: HTMLElement): Promise<void> {
@@ -372,12 +384,18 @@ export class ThreeRenderer implements GameView {
     this.lastTime = performance.now();
     renderer.setAnimationLoop(() => this.tick());
 
+    // Snapshot images of the unit models: shown as the sprite fallback while
+    // the glTF models are still loading, so no flat pixel sprite appears.
+    await preloadUnitSnapshots(Object.values(UNIT_MODELS).map((m) => m.asset));
+
     // Start loading 3D models; when one arrives, redraw the current state.
     this.unsubscribeModels = modelLibrary.onChange(() => this.refresh());
     if (this.lastState) this.refresh();
-    void modelLibrary.loadAll().then(() => {
-      (window as unknown as { __locModelsReady?: boolean }).__locModelsReady = true;
-    });
+    if (this.preloadModels) {
+      void modelLibrary.loadAll().then(() => {
+        (window as unknown as { __locModelsReady?: boolean }).__locModelsReady = true;
+      });
+    }
 
     // HD terrain/item art (CC0 Dungeon Crawl Stone Soup tiles); generated pixel
     // art stays as the fallback until the images arrive.
@@ -392,6 +410,10 @@ export class ThreeRenderer implements GameView {
     if (existing) return existing;
     if (!this.scene) return null;
     const asset = modelLibrary.get(assetKey);
+    if (asset === undefined) {
+      void modelLibrary.load(assetKey);
+      return null;
+    }
     if (!asset) return null;
     asset.scene.updateMatrixWorld(true);
     let source: THREE.Mesh | null = null;
@@ -531,6 +553,10 @@ export class ThreeRenderer implements GameView {
       let view = this.doorViews.get(d.index);
       if (!view) {
         const asset = modelLibrary.get('door_wall');
+        if (asset === undefined) {
+          void modelLibrary.load('door_wall');
+          continue;
+        }
         if (!asset) continue;
         const group = cloneSkeleton(asset.scene) as THREE.Group;
         group.traverse((o) => {
@@ -1229,6 +1255,7 @@ export class ThreeRenderer implements GameView {
       assetKey: useModel ? unitModel!.asset : null,
       root,
       sprite: null,
+      snapshot: false,
       model: null,
       mixer: null,
       actions: new Map(),
@@ -1298,9 +1325,12 @@ export class ThreeRenderer implements GameView {
       view.barHeight = 1.55 * Math.max(0.75, Math.min(1.4, scale));
       this.setBaseClip(view, 'idle');
     } else {
+      const snapshotTex = unitModel ? unitSnapshotTexture(unitModel.asset) : null;
       const sprite = new THREE.Sprite(
         new THREE.SpriteMaterial({
-          map: this.getTexture(`unit:${u.kind}:${u.defId}`, () => unitCanvas(u.kind, u.defId)),
+          map:
+            snapshotTex ??
+            this.getTexture(`unit:${u.kind}:${u.defId}`, () => unitCanvas(u.kind, u.defId)),
           transparent: true,
           alphaTest: 0.05,
           depthWrite: false,
@@ -1311,6 +1341,7 @@ export class ThreeRenderer implements GameView {
       sprite.renderOrder = 10;
       root.add(sprite);
       view.sprite = sprite;
+      view.snapshot = !!snapshotTex;
     }
 
     this.unitViews.set(u.id, view);
@@ -1981,6 +2012,7 @@ export class ThreeRenderer implements GameView {
       const isPotion = def.id === 'potion' || it.defId === 'potion';
       const modelDef = itemModelFor(it.defId, isPotion);
       const modelAsset = modelDef ? modelLibrary.get(modelDef.asset) : null;
+      if (modelDef && modelAsset === undefined) void modelLibrary.load(modelDef.asset);
       const wantedKey = modelDef && modelAsset
         ? `model:${modelDef.asset}:${modelDef.scale ?? 1}`
         : `sprite:${artKey}`;
@@ -2118,7 +2150,9 @@ export class ThreeRenderer implements GameView {
         }
       } else if (view.sprite) {
         const mat = view.sprite.material as THREE.SpriteMaterial;
-        mat.color.setHex(color);
+        // Snapshots are full-colour renders of the 3D model, so they get the
+        // same soft owner tint as the models; pixel art keeps the hard tint.
+        mat.color.setHex(view.snapshot ? blendTowardWhite(color, 0.45) : color);
         mat.opacity = u.invisible ? 0.45 : 1;
       }
       // Hidden behind a wall: the unit itself will show through semi-transparently.

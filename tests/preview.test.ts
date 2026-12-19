@@ -81,6 +81,19 @@ describe('spell preview mapping', () => {
     }
   });
 
+  it('has a 3D model snapshot image for every unit model asset', () => {
+    const snapFiles = new Set(
+      Object.keys(import.meta.glob('../public/models/snaps/*.webp')).map((p) =>
+        p.replace(/^.*\/snaps\/(.*)\.webp$/, '$1'),
+      ),
+    );
+    const assets = new Set(Object.values(UNIT_MODELS).map((m) => m.asset));
+    expect(assets.size).toBeGreaterThanOrEqual(48);
+    for (const asset of assets) {
+      expect(snapFiles.has(asset), `snapshot for ${asset}`).toBe(true);
+    }
+  });
+
   it('registers scenery models (rocks, stone wall, trees, door) that exist on disk', () => {
     const modelFiles = new Set(
       Object.keys(import.meta.glob('../public/models/**/*.{gltf,glb}')).map((p) => p.replace(/^.*\/public\//, '')),
